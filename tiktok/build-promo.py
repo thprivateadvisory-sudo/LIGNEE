@@ -82,6 +82,37 @@ V = {
    ('couture-machine', 0.5, 3.2, ["Sa chemise,", "en doudou ou en coussin."], 'n'),
    (5767251, 3.0, 3.4, ["Ce qui compte,", "gardé près de vous."], 'n'),
   ]),
+ 'droits': dict(
+  fin=["Les démarches après un décès,", "étape par étape."],
+  cta="Guide gratuit · Lien en bio",
+  plans=[
+   ('rideaux-soleil', 0.3, 3.4, ["Ce qu\u2019on ne vous dit pas", "quand un proche", "s\u2019en va."], 'hook'),
+   (6785798, 1.0, 3.8, ["Vous choisissez librement", "les pompes funèbres,", "même à l\u2019hôpital."], '1'),
+   (6918039, 0.0, 3.8, ["Les devis suivent", "un modèle obligatoire.", "Comparez-en deux."], '2'),
+   ('photos-boite', 1.0, 4.0, ["La banque peut régler", "les obsèques sur son compte,", "dans une limite légale."], '3'),
+   (5708391, 4.0, 4.0, ["Il avait peut-être", "un contrat obsèques.", "L\u2019AGIRA peut le retrouver."], '4'),
+  ]),
+ 'premier-mois': dict(
+  fin=["La checklist complète,", "des premières heures", "aux six premiers mois."],
+  cta="Gratuit · Lien en bio",
+  plans=[
+   ('brume-campagne', 0.3, 3.4, ["Après les obsèques,", "les papiers", "commencent."], 'hook'),
+   ('photos-mains', 0.3, 3.6, ["Demandez plusieurs copies", "de l\u2019acte de décès", "à la mairie."], '1'),
+   (5708391, 4.0, 3.8, ["Prévenez la caisse", "de retraite, l\u2019assurance", "maladie, la mutuelle."], '2'),
+   ('photos-boite', 1.0, 3.6, ["Résiliez les contrats :", "énergie, internet,", "téléphone."], '3'),
+   (6918039, 0.0, 3.8, ["La succession se dépose", "dans les six mois,", "avec le notaire."], '4'),
+   ('aube-champs', 2.0, 3.2, ["Enregistrez cette vidéo.", "Un jour, elle servira."], 'n'),
+  ]),
+ 'maison': dict(
+  fin=["Le funéraire,", "enfin humain."],
+  cta="Avant · Pendant · Après",
+  plans=[
+   ('aube-champs', 2.0, 3.4, ["Quand quelqu\u2019un s\u2019en va,", "on se sent seul", "face à tout."], 'hook'),
+   (6918039, 0.0, 3.6, ["Avant :", "écrire ses volontés,", "avec un carnet gratuit."], 'n'),
+   ('photos-boite', 1.0, 3.6, ["Pendant :", "un guide clair", "pour les démarches."], 'n'),
+   ('couture-machine', 0.5, 3.6, ["Après :", "garder un peu", "de ceux qu\u2019on aime."], 'n'),
+   (6624500, 1.0, 3.6, ["Et une personne", "qui vous répond", "sous 24 heures."], 'n'),
+  ]),
 }
 
 CX = {6918039: '1100'}
