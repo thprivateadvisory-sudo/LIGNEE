@@ -51,8 +51,40 @@ V = {
    ('couture-machine', 0.5, 3.6, ["Ses vêtements préférés,", "faites-en un souvenir", "à toucher."], '4'),
    ('aube-champs', 2.0, 3.4, ["Un doudou.", "Un coussin.", "Un cadre en tissu."], 'n'),
   ]),
+ 'parfum': dict(
+  fin=["Coussin souvenir dès 69 €,", "cousu dans son pull."],
+  cta="Lien en bio",
+  plans=[
+   (6785798, 1.0, 3.2, ["Son parfum est encore", "sur son pull."], 'hook'),
+   ('brume-campagne', 0.3, 3.0, ["Un jour,", "il s\u2019effacera."], 'n'),
+   ('couture-gros-plan', 0.5, 3.2, ["Le tissu,", "lui, restera."], 'n'),
+   ('couture-machine', 0.5, 3.4, ["On peut le coudre", "en coussin."], 'n'),
+   (6624500, 1.0, 3.6, ["Pour le garder", "contre vous."], 'n'),
+  ]),
+ 'papi': dict(
+  fin=["Doudou souvenir dès 99 €,", "cousu dans ses vêtements."],
+  cta="Lien en bio",
+  plans=[
+   ('rideaux-soleil', 0.3, 3.2, ["Il demande encore", "où est papi."], 'hook'),
+   (5708391, 4.0, 3.2, ["On ne trouve pas", "toujours les mots."], 'n'),
+   ('photos-mains', 0.3, 3.2, ["Parfois,", "un objet aide."], 'n'),
+   ('couture-machine', 0.5, 3.6, ["Un doudou cousu", "dans la chemise", "de papi."], 'n'),
+   (10312216, 10.0, 3.6, ["Pour s\u2019endormir", "avec lui,", "encore un peu."], 'n'),
+  ]),
+ 'gamme': dict(
+  fin=["Doudou · Coussin · Cadre", "Boîte · Bijou"],
+  cta="Lien en bio",
+  plans=[
+   ('photos-boite', 1.0, 3.2, ["Que garder", "de quelqu\u2019un", "qu\u2019on aime ?"], 'hook'),
+   ('photos-mains', 0.3, 3.2, ["Ses photos,", "dans une boîte en bois."], 'n'),
+   ('bois-poncage', 2.0, 3.2, ["Faite à la main", "par un artisan partenaire."], 'n'),
+   (6918039, 0.0, 3.2, ["Son écriture,", "sur un bijou."], 'n'),
+   ('couture-machine', 0.5, 3.2, ["Sa chemise,", "en doudou ou en coussin."], 'n'),
+   (5767251, 3.0, 3.4, ["Ce qui compte,", "gardé près de vous."], 'n'),
+  ]),
 }
 
+CX = {6918039: '1100'}
 CACHE = os.path.expanduser('~/.cache/lignee-pexels'); os.makedirs(CACHE, exist_ok=True)
 
 def clip_path(c):
@@ -109,7 +141,7 @@ def build(name):
     v = V[name]; tmp = tempfile.mkdtemp(prefix=f'lignee-{name}-'); segs = []
     for i, (clip, st, du, lines, style) in enumerate(v['plans']):
         png = f'{tmp}/o{i}.png'; text_card(lines, style, png)
-        vf = ("scale=w=1080:h=1920:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:1920,"
+        vf = (f"scale=w=1080:h=1920:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:1920:{CX.get(clip,'(iw-ow)/2')}:0,"
               "zoompan=z='1+0.0008*on':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1080x1920:fps=30," + LOOK)
         out = f'{tmp}/s{i}.mp4'
         fc = f"[0:v]{vf}[b];[1:v]format=rgba,fade=t=in:st=0.15:d=0.45:alpha=1[t];[b][t]overlay=0:0,format=yuv420p[v]"
