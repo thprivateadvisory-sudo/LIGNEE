@@ -113,6 +113,39 @@ V = {
    ('couture-machine', 0.5, 3.6, ["Après :", "garder un peu", "de ceux qu\u2019on aime."], 'n'),
    (6624500, 1.0, 3.6, ["Et une personne", "qui vous répond", "sous 24 heures."], 'n'),
   ]),
+ 'serie': dict(
+  fin=["Chaque semaine, le deuil", "et les démarches,", "expliqués simplement."],
+  follow=True,
+  plans=[
+   ('rideaux-soleil', 0.3, 3.2, ["Personne", "ne nous apprend", "à dire au revoir."], 'hook'),
+   (10312216, 10.0, 3.0, ["Ni quoi faire", "les jours d\u2019après."], 'n'),
+   (5708391, 4.0, 3.0, ["Ni quoi laisser", "à ceux qui restent."], 'n'),
+   ('photos-mains', 0.3, 3.4, ["Ici, chaque semaine,", "on en parle", "simplement."], 'n'),
+   (6624500, 1.0, 3.6, ["Les démarches.", "Vos droits.", "Les mots qui aident."], 'n'),
+   ('aube-champs', 2.0, 3.2, ["Abonnez-vous", "pour ne rien manquer."], 'n'),
+  ]),
+ 'mots': dict(
+  fin=["Partie 2 :", "les phrases à éviter."],
+  follow=True,
+  plans=[
+   (6785798, 1.0, 3.4, ["Que dire à quelqu\u2019un", "en deuil ?", "Partie 1"], 'hook'),
+   ('brume-campagne', 0.3, 3.0, ["On a peur", "de mal faire."], 'n'),
+   (6624500, 1.0, 3.4, ["Alors on se tait.", "Et l\u2019autre", "se sent seul."], 'n'),
+   ('photos-mains', 0.3, 3.4, ["Une phrase suffit :", "« Je pense à toi. »"], 'n'),
+   (5767251, 3.0, 4.2, ["Vous ne savez pas", "quoi dire ? Dites-le :", "« Je suis là. »"], 'n'),
+   ('aube-champs', 2.0, 3.4, ["La suite :", "ce qu\u2019il vaut mieux", "éviter de dire."], 'n'),
+  ]),
+ 'pourquoi': dict(
+  fin=["On parle de la mort", "avec douceur."],
+  follow=True,
+  plans=[
+   ('aube-champs', 2.0, 3.0, ["Pourquoi", "ce compte existe ?"], 'hook'),
+   (10312216, 10.0, 3.2, ["Parce qu\u2019un jour,", "on doit tous", "dire au revoir."], 'n'),
+   ('brume-campagne', 0.3, 3.0, ["Et que personne", "ne nous y prépare."], 'n'),
+   (6918039, 0.0, 3.4, ["Ici, on en parle", "simplement,", "sans tabou."], 'n'),
+   ('couture-machine', 0.5, 3.2, ["Des conseils.", "Des démarches.", "Des souvenirs."], 'n'),
+   (6785798, 1.0, 3.6, ["Si ça vous parle,", "abonnez-vous.", "On avance ensemble."], 'n'),
+  ]),
 }
 
 CX = {6918039: '1100'}
@@ -140,8 +173,15 @@ def end_card(v, path):
         centre(d, t, f2, y, NAVY); y += 80
     y += 50
     d.line(((W - 120) / 2, y, (W + 120) / 2, y), fill=GOLD, width=2); y += 50
-    centre(d, 'maison-lignee.fr', f3, y, NAVY); y += 80
-    centre(d, v['cta'], f4, y, GOLD)
+    if v.get('follow'):
+        centre(d, '@maisonlignee', f3, y, NAVY); y += 100
+        fb = ImageFont.truetype(SANS, 44); t = '+  S\u2019abonner'
+        tw = d.textlength(t, font=fb); bw, bh = tw + 120, 96; x0 = (W - bw) / 2
+        d.rounded_rectangle((x0, y, x0 + bw, y + bh), radius=bh // 2, fill=GOLD)
+        d.text(((W - tw) / 2, y + 20), t, font=fb, fill=CREAM)
+    else:
+        centre(d, 'maison-lignee.fr', f3, y, NAVY); y += 80
+        centre(d, v['cta'], f4, y, GOLD)
     im.save(path)
 
 def text_card(lines, style, path):
