@@ -1,0 +1,1 @@
+Régénérer : convertir polices/*.woff2 en .ttf dans source/fonts/ (fontTools), puis `python3 videos/tiktok/source/variantes.py`.
