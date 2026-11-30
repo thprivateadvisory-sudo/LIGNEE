@@ -2,8 +2,8 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<title>Lignée · Les modèles de doudous</title>
-<!-- Carnet de modèles à envoyer aux familles : A4 (210 × 297 mm), sans fonds perdus.
+<title>Lignée · Choisir son doudou</title>
+<!-- Carnet de modèles envoyé aux familles APRÈS leur commande (aucun prix) : A4 (210 × 297 mm), sans fonds perdus.
      Générer le PDF : node catalogue/generer-doudous.js
      Les dessins sont des illustrations vectorielles faites à la main dans ce fichier (pas d'image générée). -->
 <style>
@@ -99,14 +99,20 @@ th{font-size:7pt;letter-spacing:.12em;text-transform:uppercase;color:var(--or-te
 .case{display:inline-block;width:3.2mm;height:3.2mm;border:.3mm solid var(--nuit);margin-right:1.4mm;vertical-align:-.5mm}
 .pointilles{flex:1;border-bottom:.3mm dotted var(--ardoise);height:4mm}
 .note{font-size:7.8pt;color:var(--ardoise);margin-top:4mm}
+.forme{display:inline-block;margin-top:4mm;font-size:7.6pt;letter-spacing:.1em;text-transform:uppercase;color:var(--or-texte);border:.25mm solid var(--or);padding:1.2mm 2.6mm}
+.libre{margin-top:7mm;border-top:.25mm solid var(--ligne);padding-top:7mm;display:grid;grid-template-columns:70mm 1fr;gap:9mm}
+.libre .vis{background:var(--pierre);padding:5mm;height:100mm;position:relative}
+.libre ul{list-style:none;margin-top:3mm;display:grid;gap:1.8mm;font-size:8.9pt}
+.libre li{padding-left:5mm;position:relative}
+.libre li::before{content:"";position:absolute;left:0;top:2mm;width:2mm;height:.3mm;background:var(--or-texte)}
+.libre .non li::before{background:#A8443A}
+.libre .sur{margin-top:4mm}
 </style>
 </head>
 <body>
 
-<!-- ===== Tissus et dessins (définis une fois, réutilisés partout) ===== -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <defs>
-  <!-- Tissus -->
   <pattern id="t-tricot" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="#A39E96"/><path d="M4 0q4 4 0 8q-4 4 0 8M12 0q-4 4 0 8q4 4 0 8" stroke="#8A857D" stroke-width="2.2" fill="none"/></pattern>
   <pattern id="t-tartan-bleu" width="20" height="20" patternUnits="userSpaceOnUse"><rect width="20" height="20" fill="#E9DFC9"/><rect y="6" width="20" height="5" fill="#2E4170" opacity=".5"/><rect x="6" width="5" height="20" fill="#2E4170" opacity=".5"/><rect y="15" width="20" height="1.2" fill="#B8463C" opacity=".6"/><rect x="15" width="1.2" height="20" fill="#B8463C" opacity=".6"/></pattern>
   <pattern id="t-chemise" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#EEF1F4"/><rect width="1.5" height="6" fill="#7393BC"/></pattern>
@@ -119,110 +125,66 @@ th{font-size:7pt;letter-spacing:.12em;text-transform:uppercase;color:var(--or-te
   <pattern id="t-creme" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#F1E8D6"/><circle cx="3" cy="3" r=".5" fill="#E2D6BE"/></pattern>
   <pattern id="t-camel" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#B68959"/><path d="M0 6L6 0" stroke="#A67A4C" stroke-width=".8"/></pattern>
   <pattern id="t-tartan-vert" width="20" height="20" patternUnits="userSpaceOnUse"><rect width="20" height="20" fill="#355E4A"/><rect y="6" width="20" height="5" fill="#1C2A44" opacity=".5"/><rect x="6" width="5" height="20" fill="#1C2A44" opacity=".5"/><rect y="15" width="20" height="1" fill="#EDE3CC" opacity=".8"/><rect x="15" width="1" height="20" fill="#EDE3CC" opacity=".8"/></pattern>
-
-  <!-- 1. L'Ours : pull en tricot + chemise à carreaux -->
+  <g id="m-ours-forme"><circle cx="66" cy="48" r="19"/><circle cx="134" cy="48" r="19"/><circle cx="100" cy="82" r="40"/><ellipse cx="100" cy="160" rx="44" ry="50"/><ellipse cx="58" cy="146" rx="14" ry="26" transform="rotate(32 58 146)"/><ellipse cx="142" cy="146" rx="14" ry="26" transform="rotate(-32 142 146)"/><ellipse cx="74" cy="204" rx="21" ry="19"/><ellipse cx="126" cy="204" rx="21" ry="19"/></g>
   <symbol id="m-ours" viewBox="0 0 200 240">
-    <circle class="f" cx="60" cy="46" r="22" fill="url(#t-tricot)"/><circle cx="60" cy="46" r="12" fill="url(#t-tartan-bleu)"/>
-    <circle class="f" cx="140" cy="46" r="22" fill="url(#t-tricot)"/><circle cx="140" cy="46" r="12" fill="url(#t-tartan-bleu)"/>
-    <ellipse class="f" cx="100" cy="152" rx="45" ry="54" fill="url(#t-tricot)"/>
-    <path class="c" d="M100 102v100"/>
-    <ellipse class="f" cx="50" cy="146" rx="15" ry="36" transform="rotate(22 50 146)" fill="url(#t-tricot)"/>
-    <ellipse class="f" cx="150" cy="146" rx="15" ry="36" transform="rotate(-22 150 146)" fill="url(#t-tricot)"/>
-    <ellipse class="f" cx="68" cy="206" rx="25" ry="22" fill="url(#t-tricot)"/><ellipse cx="66" cy="211" rx="15" ry="13" fill="url(#t-tartan-bleu)"/>
-    <ellipse class="f" cx="132" cy="206" rx="25" ry="22" fill="url(#t-tricot)"/><ellipse cx="134" cy="211" rx="15" ry="13" fill="url(#t-tartan-bleu)"/>
-    <rect x="117" y="140" width="17" height="15" rx="1" fill="#F7F3EA" stroke="#CFC6B4" stroke-width=".8"/><text x="125.5" y="151.5" font-family="Cormorant Garamond" font-size="11" text-anchor="middle" fill="#7D6431">L</text>
-    <circle class="f" cx="100" cy="82" r="46" fill="url(#t-tricot)"/>
-    <ellipse class="f" cx="100" cy="101" rx="21" ry="16" fill="url(#t-tartan-bleu)"/>
-    <ellipse class="bf" cx="100" cy="94" rx="5.5" ry="4"/><path class="b" d="M100 98v5M94 106q6 4 12 0" stroke-width="1.6"/>
-    <path class="b" d="M78 76q6 5 12 0M110 76q6 5 12 0"/>
+    <use href="#m-ours-forme" fill="#2a2a33" fill-opacity=".55" stroke="#2a2a33" stroke-opacity=".55" stroke-width="3.2" stroke-linejoin="round"/>
+    <use href="#m-ours-forme" fill="url(#t-tricot)"/>
+    <circle cx="66" cy="48" r="9.5" fill="url(#t-tartan-bleu)"/><circle cx="134" cy="48" r="9.5" fill="url(#t-tartan-bleu)"/>
+    <ellipse class="f" cx="100" cy="98" rx="18" ry="13" fill="url(#t-tartan-bleu)"/>
+    <ellipse class="bf" cx="100" cy="92" rx="5" ry="3.6"/><path class="b" d="M100 96v4M95 103q5 3 10 0" stroke-width="1.5"/>
+    <path class="b" d="M80 76q6 5 12 0M108 76q6 5 12 0"/>
+    <path class="f" d="M100 176C93 169 85 165 89 158C92 153 98 154 100 159C102 154 108 153 111 158C115 165 107 169 100 176Z" fill="url(#t-tartan-bleu)"/>
   </symbol>
-
-  <!-- 2. Le Lapin : chemise rayée + robe fleurie -->
+  <g id="m-lapin-forme"><ellipse cx="82" cy="48" rx="13" ry="36" transform="rotate(-8 82 48)"/><ellipse cx="118" cy="48" rx="13" ry="36" transform="rotate(8 118 48)"/><circle cx="100" cy="98" r="35"/><ellipse cx="100" cy="166" rx="38" ry="46"/><ellipse cx="64" cy="154" rx="12" ry="23" transform="rotate(26 64 154)"/><ellipse cx="136" cy="154" rx="12" ry="23" transform="rotate(-26 136 154)"/><ellipse cx="78" cy="208" rx="21" ry="13"/><ellipse cx="122" cy="208" rx="21" ry="13"/></g>
   <symbol id="m-lapin" viewBox="0 0 200 240">
-    <ellipse class="f" cx="80" cy="44" rx="14" ry="40" transform="rotate(-12 80 44)" fill="url(#t-chemise)"/><ellipse cx="80" cy="46" rx="6.5" ry="30" transform="rotate(-12 80 46)" fill="url(#t-fleurs)"/>
-    <ellipse class="f" cx="122" cy="44" rx="14" ry="40" transform="rotate(14 122 44)" fill="url(#t-chemise)"/><ellipse cx="122" cy="46" rx="6.5" ry="30" transform="rotate(14 122 46)" fill="url(#t-fleurs)"/>
-    <ellipse class="f" cx="100" cy="166" rx="40" ry="50" fill="url(#t-chemise)"/>
-    <rect class="f" x="84" y="160" width="32" height="28" rx="2" fill="url(#t-chemise)"/><path class="b" d="M84 167h32" stroke-width="1" stroke-opacity=".5"/><circle cx="100" cy="163.5" r="1.6" fill="#EDE6D6" stroke="#9A927F" stroke-width=".5"/>
-    <ellipse class="f" cx="58" cy="158" rx="13" ry="30" transform="rotate(18 58 158)" fill="url(#t-chemise)"/>
-    <ellipse class="f" cx="142" cy="158" rx="13" ry="30" transform="rotate(-18 142 158)" fill="url(#t-chemise)"/>
-    <ellipse class="f" cx="74" cy="216" rx="24" ry="12" fill="url(#t-chemise)"/><ellipse cx="70" cy="217" rx="12" ry="7" fill="url(#t-fleurs)"/>
-    <ellipse class="f" cx="126" cy="216" rx="24" ry="12" fill="url(#t-chemise)"/><ellipse cx="130" cy="217" rx="12" ry="7" fill="url(#t-fleurs)"/>
-    <circle class="f" cx="100" cy="98" r="38" fill="url(#t-chemise)"/>
-    <circle cx="76" cy="108" r="7" fill="url(#t-fleurs)" opacity=".9"/><circle cx="124" cy="108" r="7" fill="url(#t-fleurs)" opacity=".9"/>
-    <path d="M95 104h10l-5 5z" fill="#B5655A"/><path class="b" d="M100 109v4M94 115q6 3 6-2q0 5 6 2" stroke-width="1.4"/>
-    <path class="b" d="M80 94q5 4 10 0M110 94q5 4 10 0"/>
+    <use href="#m-lapin-forme" fill="#2a2a33" fill-opacity=".55" stroke="#2a2a33" stroke-opacity=".55" stroke-width="3.2" stroke-linejoin="round"/>
+    <use href="#m-lapin-forme" fill="url(#t-chemise)"/>
+    <ellipse cx="82" cy="50" rx="6" ry="26" transform="rotate(-8 82 50)" fill="url(#t-fleurs)"/><ellipse cx="118" cy="50" rx="6" ry="26" transform="rotate(8 118 50)" fill="url(#t-fleurs)"/>
+    <rect class="f" x="85" y="158" width="30" height="26" rx="2" fill="url(#t-chemise)"/><path d="M85 165h30" stroke="#2a2a33" stroke-opacity=".4"/><circle cx="100" cy="161.5" r="1.6" fill="#EDE6D6" stroke="#9A927F" stroke-width=".5"/>
+    <circle cx="78" cy="108" r="6.5" fill="url(#t-fleurs)"/><circle cx="122" cy="108" r="6.5" fill="url(#t-fleurs)"/>
+    <path d="M95 103h10l-5 5z" fill="#B5655A"/><path class="b" d="M100 108v3M95 114q5 3 5-2q0 5 5 2" stroke-width="1.4"/>
+    <path class="b" d="M81 94q5 4 10 0M109 94q5 4 10 0"/>
   </symbol>
-
-  <!-- 3. Le Chat : chemise de flanelle à carreaux + lin -->
+  <g id="m-chat-forme"><path d="M62 84L64 36L98 62Z"/><path d="M138 84L136 36L102 62Z"/><ellipse cx="100" cy="90" rx="42" ry="35"/><ellipse cx="100" cy="166" rx="38" ry="46"/><ellipse cx="150" cy="178" rx="10" ry="32" transform="rotate(38 150 178)"/><ellipse cx="78" cy="208" rx="20" ry="13"/><ellipse cx="122" cy="208" rx="20" ry="13"/></g>
   <symbol id="m-chat" viewBox="0 0 200 240">
-    <path d="M136 196q36 4 34-30q-2-22 14-26" fill="none" stroke="#2a2a33" stroke-opacity=".5" stroke-width="15" stroke-linecap="round"/><path d="M136 196q36 4 34-30q-2-22 14-26" fill="none" stroke="url(#t-tartan-rouge)" stroke-width="12.5" stroke-linecap="round"/>
-    <ellipse class="f" cx="100" cy="166" rx="40" ry="50" fill="url(#t-tartan-rouge)"/>
-    <ellipse cx="100" cy="172" rx="22" ry="30" fill="url(#t-lin)"/>
-    <ellipse class="f" cx="60" cy="158" rx="12" ry="30" transform="rotate(16 60 158)" fill="url(#t-tartan-rouge)"/>
-    <ellipse class="f" cx="140" cy="158" rx="12" ry="30" transform="rotate(-16 140 158)" fill="url(#t-tartan-rouge)"/>
-    <ellipse class="f" cx="76" cy="214" rx="20" ry="13" fill="url(#t-tartan-rouge)"/><ellipse cx="76" cy="217" rx="11" ry="7" fill="url(#t-lin)"/>
-    <ellipse class="f" cx="124" cy="214" rx="20" ry="13" fill="url(#t-tartan-rouge)"/><ellipse cx="124" cy="217" rx="11" ry="7" fill="url(#t-lin)"/>
-    <path class="f" d="M60 80L62 30L96 58Z" fill="url(#t-tartan-rouge)"/><path d="M66 70L67 42L86 58Z" fill="url(#t-lin)"/>
-    <path class="f" d="M140 80L138 30L104 58Z" fill="url(#t-tartan-rouge)"/><path d="M134 70L133 42L114 58Z" fill="url(#t-lin)"/>
-    <ellipse class="f" cx="100" cy="90" rx="45" ry="38" fill="url(#t-tartan-rouge)"/>
-    <ellipse cx="100" cy="104" rx="18" ry="13" fill="url(#t-lin)"/>
-    <path d="M95 98h10l-5 5z" fill="#1B2A41"/><path class="b" d="M100 103v3M95 109q5 3 5-2q0 5 5 2" stroke-width="1.4"/>
-    <path class="b" d="M76 106h-20M76 110l-18 5M124 106h20M124 110l18 5" stroke-width="1" stroke-opacity=".7"/>
-    <path class="b" d="M77 86q6 5 12 0M111 86q6 5 12 0"/>
+    <use href="#m-chat-forme" fill="#2a2a33" fill-opacity=".55" stroke="#2a2a33" stroke-opacity=".55" stroke-width="3.2" stroke-linejoin="round"/>
+    <use href="#m-chat-forme" fill="url(#t-tartan-rouge)"/>
+    <path d="M68 72L69 46L88 62Z" fill="url(#t-lin)"/><path d="M132 72L131 46L112 62Z" fill="url(#t-lin)"/>
+    <ellipse class="f" cx="100" cy="170" rx="22" ry="30" fill="url(#t-lin)"/>
+    <ellipse class="f" cx="100" cy="103" rx="17" ry="12" fill="url(#t-lin)"/>
+    <path d="M95 97h10l-5 5z" fill="#1B2A41"/><path class="b" d="M100 102v3M95 108q5 3 5-2q0 5 5 2" stroke-width="1.4"/>
+    <path class="b" d="M77 104h-20M77 108l-18 5M123 104h20M123 108l18 5" stroke-width="1" stroke-opacity=".7"/>
+    <path class="b" d="M77 85q6 5 12 0M111 85q6 5 12 0"/>
   </symbol>
-
-  <!-- 4. L'Éléphant : pantalon de flanelle + chemise vichy -->
-  <symbol id="m-elephant" viewBox="0 0 200 240">
-    <ellipse class="f" cx="50" cy="84" rx="30" ry="36" fill="url(#t-flanelle)"/><ellipse cx="52" cy="86" rx="19" ry="25" fill="url(#t-vichy)"/>
-    <ellipse class="f" cx="150" cy="84" rx="30" ry="36" fill="url(#t-flanelle)"/><ellipse cx="148" cy="86" rx="19" ry="25" fill="url(#t-vichy)"/>
-    <ellipse class="f" cx="100" cy="168" rx="44" ry="48" fill="url(#t-flanelle)"/>
-    <path class="c" d="M60 168q40 14 80 0"/>
-    <ellipse class="f" cx="56" cy="160" rx="14" ry="28" transform="rotate(18 56 160)" fill="url(#t-flanelle)"/>
-    <ellipse class="f" cx="144" cy="160" rx="14" ry="28" transform="rotate(-18 144 160)" fill="url(#t-flanelle)"/>
-    <rect class="f" x="58" y="196" width="34" height="30" rx="14" fill="url(#t-flanelle)"/><ellipse cx="75" cy="222" rx="14" ry="5" fill="url(#t-vichy)"/>
-    <rect class="f" x="108" y="196" width="34" height="30" rx="14" fill="url(#t-flanelle)"/><ellipse cx="125" cy="222" rx="14" ry="5" fill="url(#t-vichy)"/>
-    <circle class="f" cx="100" cy="86" r="40" fill="url(#t-flanelle)"/>
-    <path d="M100 98q-4 30 8 46q6 6 12 1" fill="none" stroke="#2a2a33" stroke-opacity=".5" stroke-width="18.5" stroke-linecap="round"/>
-    <path d="M100 98q-4 30 8 46q6 6 12 1" fill="none" stroke="url(#t-flanelle)" stroke-width="16" stroke-linecap="round"/>
-    <path class="c" d="M94 112h12M95 122h12M98 132h11"/>
-    <path class="b" d="M78 82q6 5 12 0M110 82q6 5 12 0"/>
-    <circle cx="80" cy="96" r="5" fill="url(#t-vichy)"/><circle cx="120" cy="96" r="5" fill="url(#t-vichy)"/>
-  </symbol>
-
-  <!-- 5. Le doudou plat : pyjama + coton crème -->
+  <g id="m-plat-forme"><path d="M100 84Q140 112 178 150Q140 192 100 230Q60 192 22 150Q60 112 100 84Z"/></g>
   <symbol id="m-plat" viewBox="0 0 200 240">
-    <path class="f" d="M100 84Q140 112 178 150Q140 192 100 230Q60 192 22 150Q60 112 100 84Z" fill="url(#t-pyjama)"/>
-    <path class="c" d="M100 92Q136 118 168 150Q136 184 100 220Q64 184 32 150Q64 118 100 92Z"/>
-    <circle class="f" cx="22" cy="150" r="9" fill="url(#t-creme)"/><path class="f" d="M14 146l-10-6 3 11zM14 155l-10 5 2-10z" fill="url(#t-creme)"/>
-    <circle class="f" cx="178" cy="150" r="9" fill="url(#t-creme)"/><path class="f" d="M186 146l10-6-3 11zM186 155l10 5-2-10z" fill="url(#t-creme)"/>
-    <circle class="f" cx="100" cy="230" r="9" fill="url(#t-creme)"/><path class="f" d="M96 238l-6 2 4-8zM104 238l6 2-4-8z" fill="url(#t-creme)"/>
-    <path class="f" d="M100 200C92 192 82 186 87 178C91 172 98 173 100 179C102 173 109 172 113 178C118 186 108 192 100 200Z" fill="url(#t-creme)"/>
-    <circle class="f" cx="72" cy="40" r="14" fill="url(#t-creme)"/><circle cx="72" cy="40" r="7" fill="url(#t-pyjama)"/>
-    <circle class="f" cx="128" cy="40" r="14" fill="url(#t-creme)"/><circle cx="128" cy="40" r="7" fill="url(#t-pyjama)"/>
-    <ellipse class="f" cx="100" cy="102" rx="22" ry="12" fill="url(#t-creme)"/>
-    <circle class="f" cx="100" cy="68" r="34" fill="url(#t-creme)"/>
-    <ellipse cx="100" cy="80" rx="14" ry="10" fill="url(#t-pyjama)"/>
-    <ellipse class="bf" cx="100" cy="76" rx="4" ry="3"/><path class="b" d="M96 84q4 3 8 0" stroke-width="1.4"/>
-    <path class="b" d="M82 64q5 4 10 0M108 64q5 4 10 0"/>
+    <use href="#m-plat-forme" fill="#2a2a33" fill-opacity=".55" stroke="#2a2a33" stroke-opacity=".55" stroke-width="3.2" stroke-linejoin="round"/>
+    <use href="#m-plat-forme" fill="url(#t-pyjama)"/>
+    <path class="c" d="M100 94Q136 118 166 150Q136 182 100 218Q64 182 34 150Q64 118 100 94Z"/>
+    <circle class="f" cx="22" cy="150" r="9" fill="url(#t-creme)"/><circle class="f" cx="178" cy="150" r="9" fill="url(#t-creme)"/><circle class="f" cx="100" cy="230" r="9" fill="url(#t-creme)"/>
+    <path class="f" d="M100 196C92 188 82 182 87 174C91 168 98 169 100 175C102 169 109 168 113 174C118 182 108 188 100 196Z" fill="url(#t-creme)"/>
+    <circle class="f" cx="72" cy="42" r="14" fill="url(#t-creme)"/><circle cx="72" cy="42" r="7" fill="url(#t-pyjama)"/>
+    <circle class="f" cx="128" cy="42" r="14" fill="url(#t-creme)"/><circle cx="128" cy="42" r="7" fill="url(#t-pyjama)"/>
+    <circle class="f" cx="100" cy="72" r="34" fill="url(#t-creme)"/>
+    <ellipse cx="100" cy="84" rx="14" ry="10" fill="url(#t-pyjama)"/>
+    <ellipse class="bf" cx="100" cy="80" rx="4" ry="3"/><path class="b" d="M96 88q4 3 8 0" stroke-width="1.4"/>
+    <path class="b" d="M82 68q5 4 10 0M108 68q5 4 10 0"/>
   </symbol>
-
-  <!-- 6. Le Chien : veste camel + écharpe écossaise -->
-  <symbol id="m-chien" viewBox="0 0 200 240">
-    <path d="M138 196q24-4 26-28" fill="none" stroke="#2a2a33" stroke-opacity=".5" stroke-width="13" stroke-linecap="round"/>
-    <path d="M138 196q24-4 26-28" fill="none" stroke="url(#t-camel)" stroke-width="10.5" stroke-linecap="round"/>
-    <ellipse class="f" cx="100" cy="166" rx="42" ry="50" fill="url(#t-camel)"/>
-    <ellipse class="f" cx="58" cy="158" rx="13" ry="30" transform="rotate(16 58 158)" fill="url(#t-camel)"/>
-    <ellipse class="f" cx="142" cy="158" rx="13" ry="30" transform="rotate(-16 142 158)" fill="url(#t-camel)"/>
-    <ellipse class="f" cx="74" cy="214" rx="22" ry="13" fill="url(#t-camel)"/><ellipse cx="72" cy="217" rx="12" ry="7" fill="url(#t-tartan-vert)"/>
-    <ellipse class="f" cx="126" cy="214" rx="22" ry="13" fill="url(#t-camel)"/><ellipse cx="128" cy="217" rx="12" ry="7" fill="url(#t-tartan-vert)"/>
-    <path class="f" d="M62 118q38 18 76 0l2 12q-40 18 -80 0z" fill="url(#t-tartan-vert)"/>
-    <path class="f" d="M112 128l8 34-12-4-6 8-2-34z" fill="url(#t-tartan-vert)"/>
-    <circle class="f" cx="100" cy="86" r="40" fill="url(#t-camel)"/>
-    <ellipse class="f" cx="62" cy="96" rx="14" ry="30" transform="rotate(18 62 96)" fill="url(#t-tartan-vert)"/>
-    <ellipse class="f" cx="138" cy="96" rx="14" ry="30" transform="rotate(-18 138 96)" fill="url(#t-tartan-vert)"/>
-    <ellipse class="f" cx="100" cy="103" rx="21" ry="15" fill="url(#t-creme)"/>
-    <ellipse class="bf" cx="100" cy="96" rx="6" ry="4.4"/><path class="b" d="M100 100v5M94 108q6 4 12 0" stroke-width="1.5"/>
-    <path class="b" d="M79 80q6 5 12 0M109 80q6 5 12 0"/>
+  <g id="m-coeur-forme"><path d="M100 214C40 172 20 138 28 104C36 70 80 64 100 98C120 64 164 70 172 104C180 138 160 172 100 214Z"/></g>
+  <symbol id="m-coeur" viewBox="0 0 200 240">
+    <use href="#m-coeur-forme" fill="#2a2a33" fill-opacity=".55" stroke="#2a2a33" stroke-opacity=".55" stroke-width="3.2" stroke-linejoin="round"/>
+    <use href="#m-coeur-forme" fill="url(#t-vichy)"/>
+    <path d="M100 84q-6-28 0-40q6 12 0 40" fill="none" stroke="#B89B5E" stroke-width="3" stroke-linecap="round"/>
+    <path class="c" d="M100 202C48 166 32 136 38 107C45 80 80 76 100 110C120 76 155 80 162 107C168 136 152 166 100 202Z" style="stroke:#1B2A41;stroke-opacity:.45"/>
+    <path class="f" d="M64 128C57 121 49 117 53 110C56 105 62 106 64 111C66 106 72 105 75 110C79 117 71 121 64 128Z" fill="url(#t-fleurs)"/>
+    <text x="104" y="150" font-family="Cormorant Garamond" font-style="italic" font-size="24" text-anchor="middle" fill="#1B2A41">Papi</text>
+    <text x="104" y="168" font-family="Cormorant Garamond" font-size="11" text-anchor="middle" fill="#7D6431" letter-spacing="1.5">1938 · 2026</text>
+  </symbol>
+  <symbol id="m-libre" viewBox="0 0 200 240">
+    <path d="M100 40l18 40 44 4-33 29 10 43-39-23-39 23 10-43-33-29 44-4z" fill="none" stroke="#7D6431" stroke-width="2" stroke-dasharray="6 5" stroke-linejoin="round"/>
+    <path d="M60 186q30-18 60 0t60 0" fill="none" stroke="#7D6431" stroke-width="1.6" stroke-dasharray="4 4"/>
+    <g transform="rotate(-38 132 196)"><rect x="70" y="190" width="110" height="13" rx="2" fill="#D9B97F" stroke="#7D6431" stroke-width="1.2"/><path d="M70 190l-16 6.5 16 6.5z" fill="#F1E8D6" stroke="#7D6431" stroke-width="1.2"/><path d="M54 196.5l5-2v4z" fill="#1B2A41"/><rect x="168" y="190" width="12" height="13" fill="#C9B8A0" stroke="#7D6431" stroke-width="1.2"/></g>
+    <text x="100" y="125" font-family="Cormorant Garamond" font-style="italic" font-size="30" text-anchor="middle" fill="#1B2A41">?</text>
   </symbol>
 </defs>
 </svg>
@@ -231,15 +193,15 @@ th{font-size:7pt;letter-spacing:.12em;text-transform:uppercase;color:var(--or-te
 <section class="page nuit couv">
   <img class="mono" src="../images/monogramme-or.png" alt="">
   <div class="marque">LIGNÉE</div>
-  <h1>Les doudous <em>souvenir</em></h1>
-  <p class="sous">Six modèles à coudre dans ses vêtements.<br>Choisissez une forme, nous gardons son tissu.</p>
+  <h1>Choisir <em>son doudou</em></h1>
+  <p class="sous">Merci pour votre confiance.<br>Voici les modèles que nous cousons dans ses vêtements, et une page pour votre propre idée.</p>
   <div class="rang">
     <figure><svg class="dessin" viewBox="0 0 200 240"><use href="#m-ours"/></svg><figcaption>L'Ours</figcaption></figure>
     <figure><svg class="dessin" viewBox="0 0 200 240"><use href="#m-lapin"/></svg><figcaption>Le Lapin</figcaption></figure>
     <figure><svg class="dessin" viewBox="0 0 200 240"><use href="#m-chat"/></svg><figcaption>Le Chat</figcaption></figure>
-    <figure><svg class="dessin" viewBox="0 0 200 240"><use href="#m-elephant"/></svg><figcaption>L'Éléphant</figcaption></figure>
     <figure><svg class="dessin" viewBox="0 0 200 240"><use href="#m-plat"/></svg><figcaption>Le Doudou plat</figcaption></figure>
-    <figure><svg class="dessin" viewBox="0 0 200 240"><use href="#m-chien"/></svg><figcaption>Le Chien</figcaption></figure>
+    <figure><svg class="dessin" viewBox="0 0 200 240"><use href="#m-coeur"/></svg><figcaption>Le Cœur</figcaption></figure>
+    <figure><svg class="dessin" viewBox="0 0 200 240"><use href="#m-libre"/></svg><figcaption>Votre idée</figcaption></figure>
   </div>
   <div class="folio" style="justify-content:center;gap:10mm"><span>Cousu à la main en France</span><span>maison-lignee.fr</span></div>
 </section>
@@ -250,23 +212,20 @@ th{font-size:7pt;letter-spacing:.12em;text-transform:uppercase;color:var(--or-te
   <h2>Une forme, <em>ses tissus.</em></h2>
   <p class="chapo">Chaque doudou est unique : il prend la couleur et la matière de ses vêtements. Les dessins de ce carnet montrent la forme. Le tissu, c'est le sien.</p>
   <div class="filet"></div>
-
   <div class="trois">
-    <div class="etape"><span class="n">1</span><b>Le modèle</b>Ours, lapin, chat, éléphant, chien, ou doudou plat pour un tout-petit.</div>
-    <div class="etape"><span class="n">2</span><b>Un ou deux vêtements</b>Un vêtement pour le corps. Un second, si vous le souhaitez, pour les oreilles, les pattes et le museau.</div>
-    <div class="etape"><span class="n">3</span><b>Les détails</b>Un prénom, une date, une poche ou une étiquette de son vêtement. Nous vous conseillons avant toute coupe.</div>
+    <div class="etape"><span class="n">1</span><b>Le modèle</b>Un des cinq modèles, ou votre propre idée (page 5).</div>
+    <div class="etape"><span class="n">2</span><b>Un ou deux vêtements</b>Un vêtement pour le corps. Un second, si vous le souhaitez, pour les oreilles, le museau et les petits détails.</div>
+    <div class="etape"><span class="n">3</span><b>Votre choix</b>Remplissez la dernière page et renvoyez-la nous, ou recopiez-la dans un message. Nous confirmons avant toute coupe.</div>
   </div>
-
   <div class="duo">
     <div class="dessin-box"><svg class="dessin" viewBox="0 0 200 240"><use href="#m-ours"/></svg></div>
     <div>
       <p class="sur">Exemple : l'ours à deux tissus</p>
       <div class="ech"><svg viewBox="0 0 40 40"><rect width="40" height="40" fill="url(#t-tricot)"/></svg><div><b>Le corps : son pull</b><br>La pièce principale, celle qu'on reconnaît au premier regard.</div></div>
-      <div class="ech"><svg viewBox="0 0 40 40"><rect width="40" height="40" fill="url(#t-tartan-bleu)"/></svg><div><b>Les détails : sa chemise</b><br>Le creux des oreilles, le museau et le dessous des pattes.</div></div>
+      <div class="ech"><svg viewBox="0 0 40 40"><rect width="40" height="40" fill="url(#t-tartan-bleu)"/></svg><div><b>Les détails : sa chemise</b><br>Le creux des oreilles, le museau et un petit cœur.</div></div>
       <p class="legende">Dessin d'illustration. Le rendu final dépend des vêtements confiés.</p>
     </div>
   </div>
-
   <p class="sur" style="margin-top:8mm">Quels vêtements pour un doudou ?</p>
   <table>
     <tr><th>Vêtement</th><th>Pour le corps</th><th>Pour les détails</th></tr>
@@ -276,13 +235,7 @@ th{font-size:7pt;letter-spacing:.12em;text-transform:uppercase;color:var(--or-te
     <tr><td>Foulard, cravate, écharpe fine</td><td class="moyen">Selon la taille</td><td class="ok">Très bien</td></tr>
     <tr><td>Manteau, jean épais, tissu très extensible</td><td class="moyen">À voir ensemble</td><td class="moyen">À voir ensemble</td></tr>
   </table>
-
-  <div class="prix">
-    <div><b>99 €</b><span>Le premier doudou, petit modèle (environ 25 cm)</span></div>
-    <div><b>109 €</b><span>Le premier doudou, grand modèle (environ 35 cm)</span></div>
-    <div><b>79 €</b><span>Chaque doudou suivant de la même commande (+10 € en grand)</span></div>
-  </div>
-  <div class="folio"><span>Lignée · Les doudous souvenir</span><span>2</span></div>
+  <div class="folio"><span>Lignée · Choisir son doudou</span><span>2</span></div>
 </section>
 
 <!-- ===== 3. Ours et Lapin ===== -->
@@ -292,14 +245,14 @@ th{font-size:7pt;letter-spacing:.12em;text-transform:uppercase;color:var(--or-te
     <div class="vis"><span class="num">01</span><svg class="dessin" viewBox="0 0 200 240"><use href="#m-ours"/></svg></div>
     <div>
       <h3>L'Ours</h3>
-      <p class="accroche">Le classique, assis, qu'on serre dans ses bras.</p>
+      <p class="accroche">Le classique, tout rond, qu'on serre dans ses bras.</p>
       <dl>
         <dt>Pour qui</dt><dd>Tous les âges. Le modèle le plus demandé, pour un enfant comme pour un adulte.</dd>
-        <dt>Tissus</dt><dd>Pull fin ou chemise pour le corps. Une chemise à carreaux ou un foulard pour le museau, les oreilles et les pattes.</dd>
-        <dt>Ce qu'on garde</dt><dd>Les torsades d'un pull, un écusson, une étiquette de marque cousue sur le côté.</dd>
+        <dt>Tissus</dt><dd>Un pull fin ou une chemise pour le corps. Une chemise à carreaux ou un foulard pour les oreilles et le museau.</dd>
+        <dt>Ce qu'on garde</dt><dd>Un petit cœur sur le ventre, ou l'étiquette de son vêtement cousue sur le côté.</dd>
         <dt>Finitions</dt><dd>Yeux et nez brodés au fil, sans bouton ni pièce qui se détache.</dd>
       </dl>
-      <p class="tarif"><span><b>99 €</b> petit, 25 cm</span><span><b>109 €</b> grand, 35 cm</span></p>
+      <span class="forme">Forme simple, solide</span>
     </div>
   </article>
   <article class="modele">
@@ -308,83 +261,81 @@ th{font-size:7pt;letter-spacing:.12em;text-transform:uppercase;color:var(--or-te
       <h3>Le Lapin</h3>
       <p class="accroche">De grandes oreilles à tenir dans la main.</p>
       <dl>
-        <dt>Pour qui</dt><dd>Les enfants, surtout. Les oreilles longues se tiennent facilement pour s'endormir.</dd>
-        <dt>Tissus</dt><dd>Chemise ou chemisier pour le corps. Une robe fleurie ou un tissu doux pour l'intérieur des oreilles.</dd>
+        <dt>Pour qui</dt><dd>Les enfants, surtout. Les oreilles se tiennent facilement pour s'endormir.</dd>
+        <dt>Tissus</dt><dd>Une chemise ou un chemisier pour le corps. Une robe fleurie ou un tissu doux pour l'intérieur des oreilles.</dd>
         <dt>Ce qu'on garde</dt><dd>La poche de sa chemise, cousue sur le ventre. On peut y glisser un petit mot.</dd>
         <dt>Finitions</dt><dd>Yeux et nez brodés au fil, sans bouton ni pièce qui se détache.</dd>
       </dl>
-      <p class="tarif"><span><b>99 €</b> petit, 25 cm</span><span><b>109 €</b> grand, 35 cm</span></p>
+      <span class="forme">Forme simple, solide</span>
     </div>
   </article>
-  <div class="folio"><span>Lignée · Les doudous souvenir</span><span>3</span></div>
+  <div class="folio"><span>Lignée · Choisir son doudou</span><span>3</span></div>
 </section>
 
-<!-- ===== 4. Chat et Éléphant ===== -->
+<!-- ===== 4. Chat et Doudou plat ===== -->
 <section class="page">
   <p class="sur">Les modèles</p>
   <article class="modele">
     <div class="vis"><span class="num">03</span><svg class="dessin" viewBox="0 0 200 240"><use href="#m-chat"/></svg></div>
     <div>
       <h3>Le Chat</h3>
-      <p class="accroche">Oreilles pointues, longue queue, un air paisible.</p>
+      <p class="accroche">Oreilles pointues, un air paisible.</p>
       <dl>
         <dt>Pour qui</dt><dd>Les enfants et les adultes qui aimaient les chats, ou pour rappeler celui de la maison.</dd>
         <dt>Tissus</dt><dd>Une chemise de flanelle ou un pull fin pour le corps. Un tissu clair, lin ou coton, pour le ventre et le museau.</dd>
-        <dt>Ce qu'on garde</dt><dd>Un motif écossais qu'on reconnaît tout de suite, un ourlet ou une bordure du vêtement.</dd>
+        <dt>Ce qu'on garde</dt><dd>Un motif écossais qu'on reconnaît tout de suite, une bordure du vêtement.</dd>
         <dt>Finitions</dt><dd>Yeux, nez et moustaches brodés au fil.</dd>
       </dl>
-      <p class="tarif"><span><b>99 €</b> petit, 25 cm</span><span><b>109 €</b> grand, 35 cm</span></p>
+      <span class="forme">Forme simple, solide</span>
     </div>
   </article>
   <article class="modele">
-    <div class="vis"><span class="num">04</span><svg class="dessin" viewBox="0 0 200 240"><use href="#m-elephant"/></svg></div>
-    <div>
-      <h3>L'Éléphant</h3>
-      <p class="accroche">Grandes oreilles, trompe douce. On dit qu'il n'oublie jamais.</p>
-      <dl>
-        <dt>Pour qui</dt><dd>Un enfant, pour garder la mémoire de quelqu'un. Un adulte, pour la même raison.</dd>
-        <dt>Tissus</dt><dd>Un pantalon de flanelle, un costume ou un pull gris pour le corps. Une chemise vichy ou rayée pour les oreilles.</dd>
-        <dt>Ce qu'on garde</dt><dd>La doublure d'une veste, une boutonnière, une étiquette de tailleur.</dd>
-        <dt>Finitions</dt><dd>Yeux brodés au fil, trompe rembourrée légèrement.</dd>
-      </dl>
-      <p class="tarif"><span><b>99 €</b> petit, 25 cm</span><span><b>109 €</b> grand, 35 cm</span></p>
-    </div>
-  </article>
-  <div class="folio"><span>Lignée · Les doudous souvenir</span><span>4</span></div>
-</section>
-
-<!-- ===== 5. Doudou plat et Chien ===== -->
-<section class="page">
-  <p class="sur">Les modèles</p>
-  <article class="modele">
-    <div class="vis"><span class="num">05</span><svg class="dessin" viewBox="0 0 200 240"><use href="#m-plat"/></svg></div>
+    <div class="vis"><span class="num">04</span><svg class="dessin" viewBox="0 0 200 240"><use href="#m-plat"/></svg></div>
     <div>
       <h3>Le Doudou plat</h3>
       <p class="accroche">Une tête d'ourson et un lange tout doux, à froisser.</p>
       <dl>
         <dt>Pour qui</dt><dd>Les tout-petits. Il se glisse partout et se tient d'une main.</dd>
-        <dt>Tissus</dt><dd>Un pyjama, un tee-shirt, une chemise en coton doux pour le lange. Un coton uni pour la tête et les nœuds.</dd>
+        <dt>Tissus</dt><dd>Un pyjama, un tee-shirt, une chemise en coton doux pour le lange. Un coton uni pour la tête.</dd>
         <dt>Ce qu'on garde</dt><dd>Un petit cœur cousu au centre du lange, dans un tissu de son choix.</dd>
         <dt>Finitions</dt><dd>Tout est brodé et cousu, sans bouton ni pièce dure.</dd>
       </dl>
-      <p class="tarif"><span><b>99 €</b> environ 30 cm de côté</span></p>
+      <span class="forme">Le plus léger, le plus doux</span>
     </div>
   </article>
+  <div class="folio"><span>Lignée · Choisir son doudou</span><span>4</span></div>
+</section>
+
+<!-- ===== 5. Cœur et Votre idée ===== -->
+<section class="page">
+  <p class="sur">Les modèles</p>
   <article class="modele">
-    <div class="vis"><span class="num">06</span><svg class="dessin" viewBox="0 0 200 240"><use href="#m-chien"/></svg></div>
+    <div class="vis"><span class="num">05</span><svg class="dessin" viewBox="0 0 200 240"><use href="#m-coeur"/></svg></div>
     <div>
-      <h3>Le Chien</h3>
-      <p class="accroche">Oreilles tombantes et écharpe nouée au cou.</p>
+      <h3>Le Cœur</h3>
+      <p class="accroche">Un cœur moelleux, avec un prénom brodé.</p>
       <dl>
-        <dt>Pour qui</dt><dd>Les enfants comme les grands, et ceux qui pensent aussi à un chien de la famille.</dd>
-        <dt>Tissus</dt><dd>Une veste, un pull ou un velours pour le corps. Son écharpe ou sa cravate pour les oreilles et le foulard.</dd>
-        <dt>Ce qu'on garde</dt><dd>L'écharpe nouée au cou du chien, faite dans la sienne.</dd>
-        <dt>Finitions</dt><dd>Yeux et nez brodés au fil, sans bouton ni pièce qui se détache.</dd>
+        <dt>Pour qui</dt><dd>Plutôt pour les adultes. À garder sur un lit, un fauteuil, ou contre soi.</dd>
+        <dt>Tissus</dt><dd>Une chemise, un pull fin, une robe. Un second tissu pour un petit cœur cousu dessus.</dd>
+        <dt>Ce qu'on garde</dt><dd>Un prénom et des dates brodés, un ruban ou un lacet de son vêtement pour l'accrocher.</dd>
+        <dt>Finitions</dt><dd>Prénom brodé au fil, ruban d'attache.</dd>
       </dl>
-      <p class="tarif"><span><b>99 €</b> petit, 25 cm</span><span><b>109 €</b> grand, 35 cm</span></p>
+      <span class="forme">Le plus simple à coudre</span>
     </div>
   </article>
-  <div class="folio"><span>Lignée · Les doudous souvenir</span><span>5</span></div>
+  <article class="libre">
+    <div class="vis"><span class="num" style="position:absolute;top:3mm;left:4mm;font-family:var(--titre);font-size:12pt;color:var(--or-texte)">06</span><svg class="dessin" viewBox="0 0 200 240"><use href="#m-libre"/></svg></div>
+    <div>
+      <h3>Votre idée</h3>
+      <p class="accroche" style="font-family:var(--titre);font-style:italic;font-size:13pt;color:var(--ardoise);margin-top:1.5mm">Un animal qu'il aimait, une forme qui lui ressemble.</p>
+      <p style="margin-top:3mm;font-size:8.9pt">Décrivez-nous votre idée en quelques mots. Un dessin, même rapide, ou une photo nous aident beaucoup. Nous vous répondons sous 48 h : possible tel quel, possible en plus simple, ou pas possible. Dans ce cas, nous vous proposons le modèle le plus proche.</p>
+      <p class="sur">Souvent possible</p>
+      <ul><li>Un autre animal en forme simple : chien, mouton, éléphant, poisson, oiseau.</li><li>Une étoile, une lune, un nuage.</li><li>Un détail en plus : un nœud, un foulard, une couleur de museau.</li></ul>
+      <p class="sur">Pas possible</p>
+      <ul class="non"><li>Les personnages de dessins animés et les logos de marques (ils sont protégés).</li><li>Les petites pièces dures : boutons-yeux, perles, grelots.</li><li>Les formes très détaillées ou articulées.</li></ul>
+    </div>
+  </article>
+  <div class="folio"><span>Lignée · Choisir son doudou</span><span>5</span></div>
 </section>
 
 <!-- ===== 6. Personnaliser et bon de choix ===== -->
@@ -397,23 +348,20 @@ th{font-size:7pt;letter-spacing:.12em;text-transform:uppercase;color:var(--or-te
     <div><b>Une poche</b><span>Celle de sa chemise, cousue sur le ventre. Pour y glisser un mot.</span></div>
     <div><b>Une étiquette</b><span>L'étiquette d'origine du vêtement, cousue sur le côté.</span></div>
     <div><b>Un petit cœur</b><span>Côté gauche, dans un second tissu de son choix.</span></div>
-    <div><b>Plusieurs tissus</b><span>Son pull et sa chemise, ou les vêtements de deux personnes.</span></div>
-    <div><b>Un doudou par enfant</b><span>Le même modèle ou un modèle différent pour chacun, dans les mêmes vêtements.</span></div>
   </div>
-
   <div class="bon">
     <p class="sur">À nous renvoyer, ou à recopier dans votre message</p>
     <h3>Mon choix</h3>
-    <div class="ligne-bon"><span class="lbl">Modèle</span><span class="choix"><span><i class="case"></i>Ours</span><span><i class="case"></i>Lapin</span><span><i class="case"></i>Chat</span><span><i class="case"></i>Éléphant</span><span><i class="case"></i>Doudou plat</span><span><i class="case"></i>Chien</span></span></div>
-    <div class="ligne-bon"><span class="lbl">Taille</span><span class="choix"><span><i class="case"></i>Petit, 25 cm</span><span><i class="case"></i>Grand, 35 cm</span></span></div>
-    <div class="ligne-bon"><span class="lbl">Nombre de doudous</span><span class="pointilles"></span></div>
+    <div class="ligne-bon"><span class="lbl">Modèle</span><span class="choix"><span><i class="case"></i>Ours</span><span><i class="case"></i>Lapin</span><span><i class="case"></i>Chat</span><span><i class="case"></i>Doudou plat</span><span><i class="case"></i>Cœur</span><span><i class="case"></i>Mon idée</span></span></div>
+    <div class="ligne-bon"><span class="lbl">Mon idée, en quelques mots</span><span class="pointilles"></span></div>
+    <div class="ligne-bon"><span class="lbl"></span><span class="pointilles"></span></div>
     <div class="ligne-bon"><span class="lbl">Vêtement pour le corps</span><span class="pointilles"></span></div>
     <div class="ligne-bon"><span class="lbl">Vêtement pour les détails</span><span class="pointilles"></span></div>
     <div class="ligne-bon"><span class="lbl">Prénom ou date brodés</span><span class="pointilles"></span></div>
     <div class="ligne-bon"><span class="lbl">Ce que je veux garder</span><span class="pointilles"></span></div>
-    <div class="ligne-bon"><span class="lbl">Mon prénom, mon téléphone</span><span class="pointilles"></span></div>
+    <div class="ligne-bon"><span class="lbl">Mon nom, ma commande</span><span class="pointilles"></span></div>
   </div>
-  <p class="note">Nous vous répondons sous 24 h avec le délai et un lien de paiement. Rien n'est dû avant. Les tissus qui n'ont pas servi vous sont rendus avec votre doudou. Les dessins de ce carnet sont des illustrations : chaque doudou est cousu à la main en France par une couturière partenaire, à partir des vêtements que vous nous confiez.</p>
+  <p class="note">Plusieurs doudous dans votre commande ? Remplissez une fiche par doudou, ou précisez le modèle pour chacun. Nous vous confirmons votre choix avant la première coupe. Les tissus qui n'ont pas servi vous sont rendus avec votre doudou. Les dessins de ce carnet sont des illustrations : chaque doudou est cousu à la main en France par une couturière partenaire, à partir des vêtements que vous nous confiez.</p>
   <div class="folio"><span>contact@maison-lignee.fr · maison-lignee.fr</span><span>6</span></div>
 </section>
 
