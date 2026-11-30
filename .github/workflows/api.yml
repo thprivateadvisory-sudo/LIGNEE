@@ -2,6 +2,10 @@
 # Secrets GitHub à créer (Settings → Secrets and variables → Actions) :
 #   CLOUDFLARE_API_TOKEN   jeton Cloudflare « Edit Cloudflare Workers »
 #   STRIPE_SECRET_KEY      clé secrète Stripe (sk_live_…)
+# Facultatifs (étiquette d'envoi prépayée ; tant qu'ils manquent, l'option n'apparaît pas) :
+#   BOXTAL_CLE_ACCES       clé d'accès de l'application « API v3 » Boxtal
+#   BOXTAL_CLE_SECRETE     clé secrète de la même application
+#   LIGNEE_RECEPTION       Prénom | Nom | téléphone | rue | code postal | ville | code du point relais
 name: Serveur de paiement
 
 on:
@@ -25,6 +29,17 @@ jobs:
             STRIPE_SECRET_KEY
         env:
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+      - name: Transmettre les clés Boxtal (si elles existent)
+        working-directory: api
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          BOXTAL_CLE_ACCES: ${{ secrets.BOXTAL_CLE_ACCES }}
+          BOXTAL_CLE_SECRETE: ${{ secrets.BOXTAL_CLE_SECRETE }}
+          LIGNEE_RECEPTION: ${{ secrets.LIGNEE_RECEPTION }}
+        run: |
+          for n in BOXTAL_CLE_ACCES BOXTAL_CLE_SECRETE LIGNEE_RECEPTION; do
+            if [ -n "${!n}" ]; then printf '%s' "${!n}" | npx --yes wrangler@4.165.0 secret put "$n" >/dev/null && echo "$n : transmis"; else echo "$n : absent (étiquette prépayée désactivée)"; fi
+          done
       - name: Vérifier le serveur et la clé Stripe
         run: |
           URL=https://lignee-paiement.muddy-fog-dddb.workers.dev
@@ -35,3 +50,7 @@ jobs:
           R=$(curl -s -X POST "$URL/session" -H "Origin: https://maison-lignee.fr" -H "Content-Type: application/json" \
             -d '{"p":"coussin","q":1,"taille":"petit","livraison":"relais","numero":"LS-VERIF","nom":"Vérification automatique"}')
           if echo "$R" | grep -q '"clientSecret"'; then echo "  OK : Stripe accepte la clé, le paiement intégré fonctionne."; else echo "  ÉCHEC : $R"; exit 1; fi
+          echo "Étiquette prépayée :"
+          curl -s "$URL/etiquette/dispo"; echo
+          echo "Points relais Mondial Relay à Lunéville (pour choisir le code à mettre dans LIGNEE_RECEPTION) :"
+          curl -s "$URL/points-relais?cp=54300" | head -c 4000; echo

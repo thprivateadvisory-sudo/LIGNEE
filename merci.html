@@ -824,15 +824,41 @@ button[aria-selected="true"] .nom-f{font-style:italic}
 <p><span class="muted">Total TTC</span> <b class="m-total"></b></p>
 <p><span class="muted">Confirmation envoyée à</span> <b class="m-mail"></b></p>
 </div></div>
+<div class="m-etiquette lg-carte" hidden><div class="lg-corps">
+<h2 style="margin-top:0">Votre étiquette d’envoi</h2>
+<div data-etiq="adresse" hidden>
+<p>Indiquez l’adresse d’où vous enverrez ses vêtements&nbsp;: votre étiquette Mondial Relay prépayée est créée aussitôt.</p>
+<form class="form e-form" novalidate>
+<div class="champs">
+<div class="champ"><label for="e-prenom">Prénom</label><input id="e-prenom" name="prenom" autocomplete="given-name" required></div>
+<div class="champ"><label for="e-nom">Nom</label><input id="e-nom" name="nom" autocomplete="family-name" required></div>
+<div class="champ plein"><label for="e-rue">Adresse</label><input id="e-rue" name="rue" autocomplete="address-line1" placeholder="numéro et rue" required></div>
+<div class="champ"><label for="e-cp">Code postal</label><input id="e-cp" name="cp" autocomplete="postal-code" inputmode="numeric" maxlength="5" required></div>
+<div class="champ"><label for="e-ville">Ville</label><input id="e-ville" name="ville" autocomplete="address-level2" required></div>
+<div class="champ"><label for="e-tel">Téléphone portable</label><input id="e-tel" name="tel" type="tel" autocomplete="tel" placeholder="pour le suivi du colis" required></div>
+<div class="champ"><label for="e-mail">E-mail</label><input id="e-mail" name="email" type="email" autocomplete="email" required></div>
+</div>
+<p class="form-msg e-msg" hidden></p>
+<div class="btns" style="margin-top:1rem"><button class="btn e-valider" type="submit">Créer mon étiquette</button></div>
+</form>
+</div>
+<p data-etiq="preparation" hidden>Votre étiquette est en cours de création. Elle s’affiche ici d’ici une minute&nbsp;; le lien reçu dans votre e-mail de confirmation y mène aussi.</p>
+<div data-etiq="prete" hidden>
+<p>Imprimez-la, collez-la sur votre colis et déposez-le dans le point relais Mondial Relay de votre choix. Gardez le reçu de dépôt.</p>
+<div class="btns" style="margin-top:1rem"><a class="btn e-pdf" href="#" target="_blank" rel="noopener">Télécharger mon étiquette (PDF)</a></div>
+<p class="note" style="margin-top:.8rem">Pas d’imprimante&nbsp;? Le point relais peut souvent l’imprimer pour vous, ou écrivez-nous.</p>
+</div>
+<p class="form-msg erreur" data-etiq="erreur" hidden></p>
+</div></div>
 <h2>La suite</h2>
 <ol class="lg-etapes">
 <li><div><b>Nous vous écrivons</b><span>Sous 24 h ouvrées&nbsp;: l'adresse pour nous confier ses vêtements et le délai de confection.</span></div></li>
-<li><div><b>Vous nous confiez ses vêtements</b><span>En envoi suivi, ou en main propre sur rendez-vous. Photo dès leur arrivée.</span></div></li>
+<li><div><b>Vous nous confiez ses vêtements</b><span>En envoi suivi (avec l’étiquette prépayée si vous l’avez choisie), ou en main propre sur rendez-vous. Photo dès leur arrivée.</span></div></li>
 <li><div><b>Nous cousons à la main</b><span>Des photos vous sont envoyées pendant la confection.</span></div></li>
 <li><div><b>Vous le recevez</b><span>Avec les tissus restants et une carte signée.</span></div></li>
 </ol>
 <p class="note">Une question&nbsp;? Écrivez-nous à <a href="mailto:contact@maison-lignee.fr">contact@maison-lignee.fr</a> en indiquant votre numéro de commande, ou <a href="contact.html#formulaire">demandez à être rappelé</a>.</p>
-<script src="js/paiement.js?v=5"></script>
+<script src="js/paiement.js?v=6"></script>
 </div></section>
 
 </main>

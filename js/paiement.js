@@ -32,7 +32,8 @@
     var qv=form.querySelector('.q-val'),moins=form.querySelector('.q-moins'),plus=form.querySelector('.q-plus');
     var q=1,stripe=null,sess=null,jeton=0,minuteur=null,horsLigne=false;
 
-    function val(n){var x=form.querySelector('input[name='+n+']:checked');return x?x.value:'';}
+    function val(n){var x=form.querySelector('input[name='+n+']:checked');return x&&!x.closest('fieldset').hidden?x.value:'';}
+    var PRIX_ETIQUETTE=6,fsEnvoi=form.querySelector('[data-envoi]');
     function options(){
       var o={},plus=0;
       [].forEach.call(form.querySelectorAll('fieldset[data-option]'),function(fs){
@@ -42,10 +43,11 @@
       return {choix:o,plus:plus};
     }
     function calcul(){
-      var g=options().plus,dom=val('livraison')==='domicile';
-      var a=p1+g,b=ps+g,t=a+(q-1)*b+(dom?5:0);
+      var g=options().plus,dom=val('livraison')==='domicile',etq=val('envoi')==='etiquette';
+      var a=p1+g,b=ps+g,t=a+(q-1)*b+(dom?5:0)+(etq?PRIX_ETIQUETTE:0);
       var det=q===1?'1 '+unite+' · '+eur(a):(a===b?q+' × '+eur(a):'1 × '+eur(a)+' + '+(q-1)+' × '+eur(b));
       if(dom)det+=' · retour à domicile +5 €';
+      if(etq)det+=' · étiquette d’envoi +'+PRIX_ETIQUETTE+' €';
       return {total:t,detail:det};
     }
     function afficher(){
@@ -74,7 +76,7 @@
       detruire();
       d.getElementById('carte').innerHTML='<p class="chargement">Chargement du paiement sécurisé…</p>';
       d.getElementById('express').innerHTML='';
-      var corps={p:produit,q:q,options:options().choix,livraison:val('livraison')||'relais',numero:num};
+      var corps={p:produit,q:q,options:options().choix,livraison:val('livraison')||'relais',envoi:val('envoi'),numero:num};
       Promise.all([chargerStripe(),fetch(API+'/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(corps)})
         .then(function(r){return r.json().then(function(j){if(!r.ok||!j.clientSecret)throw new Error(j.erreur||'serveur');return j.clientSecret;});})])
       .then(function(r){
@@ -121,7 +123,7 @@
       var c=calcul();
       if(horsLigne){
         payer.disabled=true;
-        aviser({subject:'Lignée · Commande '+unite+' à finaliser · '+eur(c.total),objet:produit,quantite:q,options:JSON.stringify(options().choix),livraison:val('livraison'),total:eur(c.total),email:email})
+        aviser({subject:'Lignée · Commande '+unite+' à finaliser · '+eur(c.total),objet:produit,quantite:q,options:JSON.stringify(options().choix),livraison:val('livraison'),etiquette:val('envoi')==='etiquette'?'oui':'non',total:eur(c.total),email:email})
           .then(function(j){if(!j.success)throw new Error();info('Merci. Nous vous envoyons votre lien de paiement dans l’heure (jours ouvrés).');})
           .catch(function(){payer.disabled=false;info("L'envoi n'a pas abouti. Écrivez-nous à contact@maison-lignee.fr.",true);});
         return;
@@ -139,6 +141,54 @@
       new IntersectionObserver(function(es){barre.classList.toggle('cache',es[0].isIntersecting);},{threshold:.15}).observe(form);
     }
     afficher();preparer();
+    // Option « étiquette prépayée » : affichée seulement si le serveur peut la créer.
+    if(fsEnvoi)fetch(API+'/etiquette/dispo').then(function(r){return r.json();}).then(function(j){
+      if(!j.dispo)return;
+      if(j.prix)PRIX_ETIQUETTE=j.prix;
+      fsEnvoi.hidden=false;changement();
+    }).catch(function(){});
+  }
+
+  /* ---------- Étiquette d'envoi (merci.html) ---------- */
+  function etiquette(z,q){
+    var bloc=z.querySelector('.m-etiquette');if(!bloc)return;
+    var f=bloc.querySelector('.e-form'),essais=0,minut=null;
+    function vue(e,texte){
+      bloc.hidden=false;
+      [].forEach.call(bloc.querySelectorAll('[data-etiq]'),function(x){x.hidden=x.getAttribute('data-etiq')!==e;});
+      if(e==='erreur')bloc.querySelector('[data-etiq=erreur]').textContent=texte||"L’étiquette n’a pas pu être affichée. Écrivez-nous à contact@maison-lignee.fr.";
+    }
+    function montrer(j){
+      if(j.etat==='aucune')return;
+      if(j.etat==='prete'){vue('prete');bloc.querySelector('.e-pdf').href=j.url;return;}
+      if(j.etat==='preparation'){vue('preparation');clearTimeout(minut);if(essais++<40)minut=setTimeout(lire,8000);return;}
+      if(j.etat==='adresse'){
+        vue('adresse');
+        if(j.email&&!f.elements.email.value)f.elements.email.value=j.email;
+        if(j.nom&&!f.elements.nom.value){var m=String(j.nom).trim().split(/\s+/);if(m.length>1){f.elements.prenom.value=m[0];f.elements.nom.value=m.slice(1).join(' ');}}
+      }
+    }
+    function lire(){
+      fetch(API+'/etiquette?'+q).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.erreur||'');return j;});})
+        .then(montrer,function(e){if(essais++<3){minut=setTimeout(lire,5000);}else vue('erreur',e&&e.message);});
+    }
+    f.addEventListener('submit',function(e){
+      e.preventDefault();
+      var msg=f.querySelector('.e-msg'),btn=f.querySelector('.e-valider'),a={};
+      ['prenom','nom','rue','cp','ville','tel','email'].forEach(function(k){a[k]=(f.elements[k].value||'').trim();});
+      btn.disabled=true;msg.hidden=false;msg.classList.remove('erreur');msg.textContent='Création de votre étiquette…';
+      var corps={adresse:a};new URLSearchParams(q).forEach(function(v,k){corps[k]=v;});
+      fetch(API+'/etiquette',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(corps)})
+        .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.erreur||'');return j;});})
+        .then(function(j){
+          msg.hidden=true;btn.disabled=false;essais=0;montrer(j);
+          aviser({subject:'Lignée · Étiquette créée '+(j.numero||''),numero:j.numero||'',envoi_depuis:a.prenom+' '+a.nom+', '+a.rue+', '+a.cp+' '+a.ville,telephone:a.tel,email:a.email}).catch(function(){});
+        },function(er){
+          btn.disabled=false;msg.classList.add('erreur');
+          msg.textContent=(er&&er.message&&!/^Boxtal/.test(er.message)?er.message:"L’étiquette n’a pas pu être créée. Vérifiez l’adresse, ou écrivez-nous à contact@maison-lignee.fr.");
+        });
+    });
+    lire();
   }
 
   /* ---------- Page merci.html ---------- */
@@ -156,7 +206,12 @@
       var a=z.querySelector('.m-reessayer');if(a)a.href=(NOMS[o.produit]?o.produit:'souvenirs')+'.html#commande';
     }
     recap();
-    var sid=new URLSearchParams(location.search).get('session_id');
+    var prm=new URLSearchParams(location.search),sid=prm.get('session_id');
+    // Lien « étiquette d'envoi » reçu par e-mail : seulement l'étiquette.
+    if(!sid&&prm.get('n')&&prm.get('t')){
+      etat('paye');var h1=d.querySelector('h1');if(h1)h1.innerHTML='Votre étiquette <em>d’envoi.</em>';
+      etiquette(z,'n='+encodeURIComponent(prm.get('n'))+'&t='+encodeURIComponent(prm.get('t')));return;
+    }
     etat('verif');
     if(!sid)return;
     fetch(API+'/session?id='+encodeURIComponent(sid)).then(function(r){return r.json();}).then(function(j){
@@ -165,7 +220,8 @@
         if(j.nom)d.querySelector('.m-prenom').textContent=', '+String(j.nom).split(' ')[0];
         // Avis de commande à Lignée, une seule fois par paiement.
         var cle='lignee-avis-'+sid,deja=false;try{deja=!!localStorage.getItem(cle);localStorage.setItem(cle,'1');}catch(e){}
-        if(!deja)aviser({subject:'Lignée · Commande payée '+(j.numero||'')+' · '+(j.total/100)+' €',numero:j.numero||'',objet:j.objet||'',quantite:j.quantite||'',options:j.options||'',livraison:j.livraison||'',total:(j.total/100)+' €',nom:j.nom||'',email:j.email||''}).catch(function(){});
+        if(!deja)aviser({subject:'Lignée · Commande payée '+(j.numero||'')+' · '+(j.total/100)+' €',numero:j.numero||'',objet:j.objet||'',quantite:j.quantite||'',options:j.options||'',livraison:j.livraison||'',etiquette:j.etiquette?'oui':'non',total:(j.total/100)+' €',nom:j.nom||'',email:j.email||''}).catch(function(){});
+        if(j.etiquette)etiquette(z,'session_id='+encodeURIComponent(sid));
       }else{etat('echec');var h=d.querySelector('h1');if(h)h.innerHTML='Votre commande <em>n’est pas encore payée.</em>';}
     }).catch(function(){etat('verif');});
   }
