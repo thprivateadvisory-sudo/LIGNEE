@@ -1,0 +1,165 @@
+"""TikTok promotionnels Lignée : 4 variantes, 1080x1920, 30 i/s, sans musique
+(le son se choisit dans TikTok au moment de publier).
+
+Usage : python3 tiktok/build-promo.py [pull|etapes|vetements|noel ...]
+Plans : vidéos Pexels (licence libre) du dossier videos/ ou téléchargées par identifiant.
+"""
+import subprocess, os, sys, pathlib, tempfile
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
+
+R = str(pathlib.Path(__file__).resolve().parent.parent) + '/'
+OUT = R + 'tiktok/'
+SERIF = R + 'polices/cormorant-garamond.woff2'
+ITAL = R + 'polices/cormorant-garamond-italique.woff2'
+SANS = R + 'polices/inter.woff2'
+W, H = 1080, 1920
+CREME = (250, 244, 232, 255)
+OR = (214, 180, 120, 255)
+
+# Chaque plan : (clip, début, durée, lignes, style, sur-titre)
+# style : hook (grand, droit), n (italique), etape (numéro doré au-dessus), end (carte de fin)
+V = {
+ 'pull': dict(
+  titre='Son pull',
+  plans=[
+   ('rideaux-soleil', 0.4, 3.2, ["Il ne reste", "que son pull."], 'hook', None),
+   (6624500, 1.0, 3.4, ["Et un enfant", "qui le serre", "pour s’endormir."], 'n', None),
+   ('couture-machine', 1.0, 3.2, ["Ce pull peut devenir", "un doudou."], 'n', None),
+   ('couture-gros-plan', 0.5, 3.6, ["Avec ses mailles,", "ses couleurs,", "un peu de son odeur."], 'n', None),
+   (6785798, 1.0, 3.6, ["Quelque chose d’elle", "à garder tout contre soi."], 'n', None),
+   ('aube-champs', 8.0, 4.6, None, 'end', None),
+  ],
+  fin=["Doudou souvenir", "cousu dans ses vêtements", "99 €"],
+  appel="Cousu à la main en France",
+ ),
+ 'etapes': dict(
+  titre='Comment ça marche',
+  plans=[
+   ('couture-gros-plan', 0.3, 3.4, ["Un doudou cousu", "dans les vêtements", "d’un proche disparu."], 'hook', None),
+   ('brume-campagne', 0.5, 2.4, ["Voici comment", "ça se passe."], 'n', None),
+   ('photos-boite', 1.0, 3.8, ["Vous nous écrivez.", "Réponse sous 24 h.", "Rien à payer avant."], 'etape', '1'),
+   ('photos-mains', 0.3, 3.8, ["Vous envoyez", "un ou deux vêtements", "en point relais."], 'etape', '2'),
+   ('couture-machine', 1.0, 3.8, ["Une couturière partenaire", "coud à la main, en France.", "Vous recevez des photos."], 'etape', '3'),
+   (6624500, 1.0, 3.8, ["Vous recevez le souvenir", "et les tissus restants."], 'etape', '4'),
+   ('aube-champs', 8.0, 4.6, None, 'end', None),
+  ],
+  fin=["Doudou 99 €", "Coussin 69 €", "Cadre 69 €"],
+  appel="Rien à payer avant confirmation",
+ ),
+ 'vetements': dict(
+  titre='Que faire de ses vêtements',
+  plans=[
+   ('rideaux-soleil', 0.3, 3.4, ["Que faire", "des vêtements", "d’un proche décédé ?"], 'hook', None),
+   (5227354, 2.0, 3.0, ["D’abord :", "rien ne presse."], 'n', None),
+   ('photos-boite', 1.0, 3.4, ["Garder une pièce,", "juste pour l’odeur."], 'n', None),
+   (6785798, 1.0, 3.4, ["Partager le reste", "entre ceux qui l’aimaient."], 'n', None),
+   (6624500, 1.0, 3.4, ["Donner ce qui peut", "tenir chaud à quelqu’un."], 'n', None),
+   ('couture-gros-plan', 0.5, 3.8, ["Ou en faire un souvenir :", "un coussin dans sa chemise,", "un doudou dans son pull."], 'n', None),
+   ('aube-champs', 8.0, 4.6, None, 'end', None),
+  ],
+  fin=["Coussin, doudou, cadre", "cousus dans ses vêtements", "dès 69 €"],
+  appel="Enregistrez pour plus tard",
+ ),
+ 'noel': dict(
+  titre='Le premier Noël',
+  plans=[
+   (10312216, 10.0, 3.4, ["Le premier Noël", "sans lui."], 'hook', None),
+   ('photos-boite', 1.0, 3.2, ["Ses chemises sont", "encore dans l’armoire."], 'n', None),
+   ('couture-machine', 1.0, 3.4, ["Et si chacun repartait", "avec un morceau de lui ?"], 'n', None),
+   ('couture-gros-plan', 0.5, 3.6, ["Un coussin cousu", "dans sa chemise.", "Avec ses boutons, sa poche."], 'n', None),
+   (6624500, 1.0, 3.8, ["Un pour chaque", "petit-enfant."], 'n', None),
+   (10312216, 30.0, 4.8, None, 'end', None),
+  ],
+  fin=["Coussin souvenir 69 €", "les suivants 55 €", ""],
+  appel="Délai confirmé sous 24 h",
+ ),
+}
+
+CACHE = os.path.expanduser('~/.cache/lignee-pexels'); os.makedirs(CACHE, exist_ok=True)
+
+
+def clip_path(c):
+    if isinstance(c, str):
+        return R + f'videos/{c}.mp4'
+    p = f'{CACHE}/{c}.mp4'
+    if not os.path.exists(p):
+        subprocess.run(['curl', '-sL', '--fail', '-o', p, f'https://www.pexels.com/download/video/{c}/'], check=True)
+    return p
+
+
+def centre(d, t, f, y, fill):
+    w = d.textlength(t, font=f); d.text(((W - w) / 2, y), t, font=f, fill=fill)
+
+
+def carte_fin(v, path):
+    im = Image.new('RGBA', (W, H), (18, 14, 10, 160)); d = ImageDraw.Draw(im)
+    logo = Image.open(R + 'images/monogramme-or.png').convert('RGBA'); logo.thumbnail((200, 200))
+    im.alpha_composite(logo, ((W - logo.width) // 2, 420))
+    f1 = ImageFont.truetype(SERIF, 130); f2 = ImageFont.truetype(ITAL, 66)
+    f3 = ImageFont.truetype(SANS, 44); f4 = ImageFont.truetype(ITAL, 56); f5 = ImageFont.truetype(SANS, 28)
+    centre(d, 'Lignée', f1, 660, (245, 236, 220, 255))
+    y = 850
+    for i, t in enumerate(l for l in v['fin'] if l):
+        centre(d, t, f2, y, OR if i == len([l for l in v['fin'] if l]) - 1 else (235, 222, 200, 255)); y += 80
+    centre(d, v['appel'], f4, y + 40, (235, 222, 200, 255))
+    centre(d, 'maison-lignee.fr', f3, y + 150, (245, 236, 220, 235))
+    centre(d, 'Images d’illustration', f5, 1560, (245, 236, 220, 150))
+    im.save(path)
+
+
+def carte(lines, style, sur, path):
+    im = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    size = 104 if style == 'hook' else 84
+    f = ImageFont.truetype(SERIF if style == 'hook' else ITAL, size)
+    lh = int(size * 1.18); total = lh * len(lines); y0 = (H - total) // 2 - 140
+    top = y0 - (150 if sur else 110)
+    band = Image.new('L', (W, H), 0); bd = ImageDraw.Draw(band)
+    bd.rectangle((0, top, W, y0 + total + 90), fill=140)
+    band = band.filter(ImageFilter.GaussianBlur(70))
+    sh = Image.composite(Image.new('RGBA', (W, H), (12, 9, 6, 255)), Image.new('RGBA', (W, H), (0, 0, 0, 0)), band)
+    sd = ImageDraw.Draw(sh)
+    if sur:
+        fn = ImageFont.truetype(SERIF, 120)
+        w = d.textlength(sur, font=fn); d.text(((W - w) / 2, y0 - 175), sur, font=fn, fill=OR)
+    for i, t in enumerate(lines):
+        w = d.textlength(t, font=f); x = (W - w) / 2; y = y0 + i * lh
+        sd.text((x, y + 4), t, font=f, fill=(0, 0, 0, 255))
+        d.text((x, y), t, font=f, fill=CREME)
+    sh = sh.filter(ImageFilter.GaussianBlur(10)); sh.alpha_composite(im); sh.save(path)
+
+
+def construire(nom):
+    v = V[nom]; tmp = tempfile.mkdtemp(prefix=f'tt-{nom}-'); segs = []
+    for i, (clip, st, du, lines, style, sur) in enumerate(v['plans']):
+        png = f'{tmp}/o{i}.png'
+        carte_fin(v, png) if style == 'end' else carte(lines, style, sur, png)
+        src = clip_path(clip)
+        vf = ("scale=w=1080:h=1920:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:1920,"
+              "zoompan=z='1+0.0009*on':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1080x1920:fps=30,"
+              "eq=saturation=0.78:brightness=-0.05:contrast=1.03,colorbalance=rm=0.04:bm=-0.04,vignette=PI/5")
+        if style == 'end': vf += ",gblur=sigma=14"
+        out = f'{tmp}/s{i}.mp4'
+        fc = f"[0:v]{vf}[b];[1:v]format=rgba,fade=t=in:st=0.15:d=0.45:alpha=1[t];[b][t]overlay=0:0,format=yuv420p[v]"
+        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-ss', str(st), '-t', str(du), '-i', src,
+                        '-loop', '1', '-t', str(du), '-i', png, '-filter_complex', fc, '-map', '[v]', '-r', '30',
+                        '-c:v', 'libx264', '-crf', '18', '-preset', 'medium', out], check=True)
+        segs.append((out, du))
+    X = 0.4; inputs = []
+    for s, _ in segs: inputs += ['-i', s]
+    fc = ''; prev = '[0:v]'; off = 0
+    for i in range(1, len(segs)):
+        off += segs[i - 1][1] - X
+        fc += f"{prev}[{i}:v]xfade=transition=fade:duration={X}:offset={off:.2f}[x{i}];"; prev = f'[x{i}]'
+    total = sum(d for _, d in segs) - X * (len(segs) - 1)
+    fc += f"{prev}fade=t=in:st=0:d=0.3,fade=t=out:st={total - 0.6:.2f}:d=0.6[v]"
+    dest = OUT + f'lignee-tiktok-promo-{nom}.mp4'
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', *inputs, '-f', 'lavfi', '-t', f'{total:.2f}',
+                    '-i', 'anullsrc=r=44100:cl=stereo', '-filter_complex', fc, '-map', '[v]', '-map', f'{len(segs)}:a',
+                    '-c:v', 'libx264', '-crf', '21', '-preset', 'slow', '-profile:v', 'high', '-pix_fmt', 'yuv420p',
+                    '-c:a', 'aac', '-shortest', '-movflags', '+faststart', dest], check=True)
+    print(f'{nom}: {total:.1f} s -> {dest}')
+
+
+if __name__ == '__main__':
+    for n in (sys.argv[1:] or list(V)):
+        construire(n)
