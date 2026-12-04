@@ -1,7 +1,7 @@
 """TikTok promotionnels Lignée : 4 variantes, 1080x1920, 30 i/s, sans musique
 (le son se choisit dans TikTok au moment de publier).
 
-Usage : python3 tiktok/build-promo.py [pull|etapes|vetements|noel ...]
+Usage : python3 tiktok/build-promo.py [pull|etapes|vetements|noel|odeur|petites|transmission ...]
 Plans : vidéos Pexels (licence libre) du dossier videos/ ou téléchargées par identifiant.
 """
 import subprocess, os, sys, pathlib, tempfile
@@ -73,6 +73,47 @@ V = {
   fin=["Coussin souvenir 69 €", "les suivants 55 €", ""],
   appel="Délai confirmé sous 24 h",
  ),
+ # Variantes « émotion »
+ 'odeur': dict(
+  titre='Son odeur',
+  plans=[
+   ('rideaux-soleil', 0.4, 3.4, ["Le plus dur,", "c’est quand son odeur", "s’en va."], 'hook', None),
+   ('photos-boite', 1.0, 3.4, ["On ouvre l’armoire", "juste pour la sentir", "encore un peu."], 'n', None),
+   (5227354, 2.0, 3.2, ["Et chaque fois,", "c’est un peu moins elle."], 'n', None),
+   ('couture-gros-plan', 0.5, 3.6, ["Alors on garde", "son chemisier préféré", "autrement."], 'n', None),
+   (6624500, 1.0, 3.8, ["Un coussin cousu dedans.", "Pour la serrer", "quand ça fait mal."], 'n', None),
+   ('brume-campagne', 1.0, 4.6, None, 'end', None),
+  ],
+  fin=["Coussin souvenir", "cousu dans ses vêtements", "69 €"],
+  appel="Cousu à la main en France",
+ ),
+ 'petites': dict(
+  titre='Les petites choses',
+  plans=[
+   (5767251, 3.0, 3.4, ["Ce qui manque le plus,", "ce sont les petites choses."], 'hook', None),
+   (5708391, 19.5, 3.2, ["Son écriture", "sur la liste de courses."], 'n', None),
+   ('photos-mains', 0.3, 3.2, ["Son sourire", "sur les vieilles photos."], 'n', None),
+   ('rideaux-soleil', 0.4, 3.2, ["Sa chemise", "sur le dos de la chaise."], 'n', None),
+   ('couture-machine', 1.0, 3.2, ["Ces petites choses,", "on peut les garder."], 'n', None),
+   ('couture-gros-plan', 0.5, 3.8, ["Sa chemise devient un cadre", "autour de sa photo."], 'n', None),
+   ('aube-champs', 8.0, 4.6, None, 'end', None),
+  ],
+  fin=["Cadre tissu et photo", "dans sa chemise", "69 €"],
+  appel="Cousu à la main en France",
+ ),
+ 'transmission': dict(
+  titre='Ils ne l’ont pas connu',
+  plans=[
+   (5708391, 1.0, 3.4, ["Vos enfants", "ne l’ont pas connu."], 'hook', None),
+   (5708391, 19.0, 3.6, ["Ils ne sauront pas", "sa voix, ses mains,", "ses histoires."], 'n', None),
+   ('photos-boite', 1.0, 3.2, ["Il restera les photos.", "Et ses vêtements."], 'n', None),
+   ('couture-machine', 1.0, 3.2, ["Dans son pull,", "on coud un doudou."], 'n', None),
+   (6785798, 1.0, 3.8, ["Pour qu’ils puissent", "serrer un peu de lui", "avant de s’endormir."], 'n', None),
+   ('aube-champs', 8.0, 4.6, None, 'end', None),
+  ],
+  fin=["Doudou souvenir", "cousu dans ses vêtements", "99 €"],
+  appel="Ce qu’on transmet reste",
+ ),
 }
 
 CACHE = os.path.expanduser('~/.cache/lignee-pexels'); os.makedirs(CACHE, exist_ok=True)
@@ -111,6 +152,8 @@ def carte(lines, style, sur, path):
     im = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
     size = 104 if style == 'hook' else 84
     f = ImageFont.truetype(SERIF if style == 'hook' else ITAL, size)
+    while max(d.textlength(t, font=f) for t in lines) > W - 140:
+        size -= 4; f = ImageFont.truetype(SERIF if style == 'hook' else ITAL, size)
     lh = int(size * 1.18); total = lh * len(lines); y0 = (H - total) // 2 - 140
     top = y0 - (150 if sur else 110)
     band = Image.new('L', (W, H), 0); bd = ImageDraw.Draw(band)
@@ -134,7 +177,8 @@ def construire(nom):
         png = f'{tmp}/o{i}.png'
         carte_fin(v, png) if style == 'end' else carte(lines, style, sur, png)
         src = clip_path(clip)
-        vf = ("scale=w=1080:h=1920:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:1920,"
+        cx = {6918039: '1100'}.get(clip, '(iw-ow)/2')  # recadrage horizontal particulier
+        vf = (f"scale=w=1080:h=1920:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:1920:{cx}:0,"
               "zoompan=z='1+0.0009*on':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1080x1920:fps=30,"
               "eq=saturation=0.78:brightness=-0.05:contrast=1.03,colorbalance=rm=0.04:bm=-0.04,vignette=PI/5")
         if style == 'end': vf += ",gblur=sigma=14"

@@ -34,3 +34,23 @@ Pour le premier Noël sans lui, un coussin cousu dans sa chemise pour chaque pet
 - La couturière doit être trouvée et le délai connu : ces vidéos appellent à commander.
 - Pour « Le premier Noël » : ne promettez pas une livraison avant le 25 décembre tant que le délai n'est pas confirmé.
 - Publiez les 4 à 2 ou 3 jours d'écart, puis gardez la mieux notée (taux de visionnage complet, enregistrements) comme modèle.
+
+# Variantes « émotion » (4 décembre)
+
+| Fichier | Accroche | Produit | Angle |
+|---|---|---|---|
+| `lignee-tiktok-promo-odeur.mp4` (20 s) | « Le plus dur, c'est quand son odeur s'en va. » | Coussin 69 € | Le manque par les sens |
+| `lignee-tiktok-promo-petites.mp4` (22 s) | « Ce qui manque le plus, ce sont les petites choses. » | Cadre 69 € | Les détails du quotidien |
+| `lignee-tiktok-promo-transmission.mp4` (20 s) | « Vos enfants ne l'ont pas connu. » | Doudou 99 € | Transmettre aux petits-enfants |
+
+**Son odeur**
+On ouvre l'armoire juste pour la sentir encore un peu. Un coussin cousu dans son chemisier, pour la serrer quand ça fait mal 🤍
+#deuil #mamanmemanque #coussinsouvenir #souvenir #lignee
+
+**Les petites choses**
+Son écriture, son sourire, sa chemise sur la chaise. Et vous, quelle petite chose vous manque ? 🤍
+#deuil #papamemanque #souvenir #faitmainenfrance #lignee
+
+**Ils ne l'ont pas connu**
+Pour que vos enfants puissent serrer un peu de lui avant de s'endormir. Un doudou cousu dans son pull 🤍
+#deuil #grandpere #transmission #doudousouvenir #lignee
