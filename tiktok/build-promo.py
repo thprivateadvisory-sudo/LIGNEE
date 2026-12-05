@@ -1,7 +1,7 @@
 """TikTok promotionnels Lignée : 4 variantes, 1080x1920, 30 i/s, sans musique
 (le son se choisit dans TikTok au moment de publier).
 
-Usage : python3 tiktok/build-promo.py [pull|etapes|vetements|noel|odeur|petites|transmission ...]
+Usage : python3 tiktok/build-promo.py [pull|etapes|vetements|noel|odeur|petites|transmission|offrir|questions|gamme ...]
 Plans : vidéos Pexels (licence libre) du dossier videos/ ou téléchargées par identifiant.
 """
 import subprocess, os, sys, pathlib, tempfile
@@ -114,6 +114,47 @@ V = {
   fin=["Doudou souvenir", "cousu dans ses vêtements", "99 €"],
   appel="Ce qu’on transmet reste",
  ),
+ # Variantes « vente »
+ 'offrir': dict(
+  titre='Offrir',
+  plans=[
+   ('rideaux-soleil', 0.4, 3.6, ["Quelqu\u2019un que vous aimez", "passe son premier Noël", "en deuil ?"], 'hook', None),
+   ('photos-boite', 1.0, 3.2, ["Les fleurs et les mots", "ne suffisent pas toujours."], 'n', None),
+   ('couture-machine', 1.0, 3.6, ["Offrez-lui un coussin", "cousu dans la chemise", "de celui qui manque."], 'n', None),
+   ('photos-mains', 0.3, 3.2, ["Il suffit d\u2019une chemise", "ou d\u2019un pull."], 'n', None),
+   (6624500, 1.0, 3.4, ["Un cadeau qu\u2019on garde", "toute sa vie."], 'n', None),
+   (10312216, 30.0, 4.8, None, 'end', None),
+  ],
+  fin=["Coussin souvenir 69 €", "Doudou souvenir 99 €", ""],
+  appel="Rien à payer avant confirmation",
+ ),
+ 'questions': dict(
+  titre='Vos questions',
+  plans=[
+   ('couture-gros-plan', 0.3, 3.4, ["Ses vêtements en doudou", "ou en coussin ?", "Vos questions."], 'hook', None),
+   ('photos-boite', 1.0, 3.4, ["Une chemise ou un pull", "suffit."], 'n', "Je n\u2019ai gardé qu\u2019un vêtement."),
+   ('couture-machine', 1.0, 3.8, ["Une couturière partenaire", "coud à la main en France", "et vous envoie des photos."], 'n', "J\u2019ai peur qu\u2019on l\u2019abîme."),
+   ('photos-mains', 0.3, 3.2, ["On vous rend", "tout ce qui reste."], 'n', "Et les chutes de tissu ?"),
+   (6624500, 1.0, 3.8, ["Coussin 69 €, doudou 99 €.", "Rien à payer", "avant confirmation."], 'n', "Combien ça coûte ?"),
+   ('aube-champs', 8.0, 4.6, None, 'end', None),
+  ],
+  fin=["Une autre question ?", "Posez-la en commentaire", ""],
+  appel="Réponse sous 24 h",
+ ),
+ 'gamme': dict(
+  titre='Ce que ses vêtements peuvent devenir',
+  plans=[
+   ('rideaux-soleil', 0.4, 3.4, ["Vous gardez ses vêtements", "sans savoir", "quoi en faire ?"], 'hook', None),
+   ('couture-gros-plan', 0.5, 3.0, ["Un coussin", "dans sa chemise."], 'n', "69 €"),
+   ('couture-machine', 1.0, 3.0, ["Un doudou", "dans son pull."], 'n', "99 €"),
+   ('photos-mains', 0.3, 3.0, ["Un cadre en tissu", "autour de sa photo."], 'n', "69 €"),
+   ('bois-poncage', 2.0, 3.0, ["Une boîte en bois", "pour tout garder."], 'n', "149 €"),
+   (6785798, 1.0, 3.2, ["Le 2e doudou à 79 €.", "Un pour chaque enfant."], 'n', None),
+   ('aube-champs', 8.0, 4.6, None, 'end', None),
+  ],
+  fin=["Cousu à la main en France", "Rien à payer avant confirmation", ""],
+  appel="Commandez en 2 minutes",
+ ),
 }
 
 CACHE = os.path.expanduser('~/.cache/lignee-pexels'); os.makedirs(CACHE, exist_ok=True)
@@ -162,8 +203,13 @@ def carte(lines, style, sur, path):
     sh = Image.composite(Image.new('RGBA', (W, H), (12, 9, 6, 255)), Image.new('RGBA', (W, H), (0, 0, 0, 0)), band)
     sd = ImageDraw.Draw(sh)
     if sur:
-        fn = ImageFont.truetype(SERIF, 120)
-        w = d.textlength(sur, font=fn); d.text(((W - w) / 2, y0 - 175), sur, font=fn, fill=OR)
+        if len(sur) > 6:  # question en sur-titre, italique doré plus petit
+            fn = ImageFont.truetype(ITAL, 76)
+            while d.textlength(sur, font=fn) > W - 120: fn = ImageFont.truetype(ITAL, fn.size - 4)
+            w = d.textlength(sur, font=fn); d.text(((W - w) / 2, y0 - 125), sur, font=fn, fill=OR)
+        else:
+            fn = ImageFont.truetype(SERIF, 120)
+            w = d.textlength(sur, font=fn); d.text(((W - w) / 2, y0 - 175), sur, font=fn, fill=OR)
     for i, t in enumerate(lines):
         w = d.textlength(t, font=f); x = (W - w) / 2; y = y0 + i * lh
         sd.text((x, y + 4), t, font=f, fill=(0, 0, 0, 255))

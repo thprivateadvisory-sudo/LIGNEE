@@ -54,3 +54,26 @@ Son écriture, son sourire, sa chemise sur la chaise. Et vous, quelle petite cho
 **Ils ne l'ont pas connu**
 Pour que vos enfants puissent serrer un peu de lui avant de s'endormir. Un doudou cousu dans son pull 🤍
 #deuil #grandpere #transmission #doudousouvenir #lignee
+
+# Variantes « vente » (5 décembre)
+
+| Fichier | Accroche | Levier de vente |
+|---|---|---|
+| `lignee-tiktok-promo-offrir.mp4` (20 s) | « Quelqu'un que vous aimez passe son premier Noël en deuil ? » | Idée cadeau de Noël : on achète pour un proche |
+| `lignee-tiktok-promo-questions.mp4` (20 s) | « Ses vêtements en doudou ou en coussin ? Vos questions. » | Lève les 4 objections, invite à commenter |
+| `lignee-tiktok-promo-gamme.mp4` (21 s) | « Vous gardez ses vêtements sans savoir quoi en faire ? » | Les produits avec leurs prix, 2e doudou à 79 € |
+
+**Offrir**
+Pour quelqu'un qui passe son premier Noël sans l'être aimé : un coussin cousu dans sa chemise. 🤍
+Il suffit d'un vêtement. Rien à payer avant confirmation. Lien en bio.
+#cadeaunoel #deuil #premiernoelsanslui #coussinsouvenir #lignee
+
+**Vos questions**
+Les 4 questions qu'on se pose avant de confier ses vêtements. 🤍
+Une autre question ? Posez-la en commentaire, on répond à tout.
+#deuil #doudousouvenir #coussinsouvenir #faitmainenfrance #lignee
+
+**Ce que ses vêtements peuvent devenir**
+Coussin 69 €, doudou 99 €, cadre 69 €, boîte 149 €. Cousu à la main en France. 🤍
+Lequel choisiriez-vous ? Lien en bio.
+#deuil #souvenir #doudousouvenir #cadeaunoel #lignee
