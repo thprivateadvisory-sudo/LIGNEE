@@ -131,3 +131,33 @@ Une question ? Écrivez-la en commentaire.
 Ses chemises, un coussin pour chacun de ses enfants. 69 € le premier, 55 € les suivants. 🤍
 Rien à payer avant confirmation. Lien en bio.
 #deuil #coussinsouvenir #famille #souvenir #lignee
+
+# Nouveau décor : promotion de maison-lignee.fr (8 décembre)
+
+Nouveaux plans Pexels : pull en laine, placard et cintres, bouton cousu à l'aiguille, bougies de Noël, enfant et peluche.
+
+| Fichier | Accroche | Objectif |
+|---|---|---|
+| `lignee-tiktok-promo-laine.mp4` (19 s) | « Elle portait ce pull tous les hivers. » | Doudou 99 € |
+| `lignee-tiktok-promo-placard.mp4` (18 s) | « Son placard est toujours plein. » | Visites sur le site : guide gratuit, souvenirs dès 69 € |
+| `lignee-tiktok-promo-enfants.mp4` (19 s) | « Le deuil, les enfants le vivent aussi. » | Doudou pour les petits |
+| `lignee-tiktok-promo-marque.mp4` (19 s) | « Lignée accompagne les familles en deuil. » | Présentation de la marque, abonnés |
+
+**Son pull en laine**
+Elle portait ce pull tous les hivers. Il peut devenir le doudou qu'un enfant garde contre lui. 🤍
+Cousu à la main en France. maison-lignee.fr
+#deuil #doudousouvenir #mamiememanque #faitmainenfrance #lignee
+
+**Son placard**
+Son placard est toujours plein et vous n'arrivez pas à y toucher. C'est normal. 🤍
+Notre guide gratuit « Que faire des vêtements d'un proche » est sur maison-lignee.fr
+#deuil #vetementsdefunt #souvenir #coussinsouvenir #lignee
+
+**Les enfants aussi**
+Les enfants n'ont pas toujours les mots pour leur chagrin. Un doudou cousu dans le pull de mamie peut les aider à la garder près d'eux. 🤍
+#deuil #deuilenfant #doudousouvenir #parentalite #lignee
+
+**Lignée, c'est quoi**
+Lignée accompagne les familles avant, pendant et après un décès. Guides gratuits, carnet « Mes volontés » et souvenirs cousus dans les vêtements de ceux qu'on aime. 🤍
+Abonnez-vous pour nous suivre.
+#deuil #funeraire #obseques #souvenir #lignee

@@ -1,7 +1,7 @@
 """TikTok promotionnels Lignée : 4 variantes, 1080x1920, 30 i/s, sans musique
 (le son se choisit dans TikTok au moment de publier).
 
-Usage : python3 tiktok/build-promo.py [pull|etapes|vetements|noel|odeur|petites|transmission|offrir|questions|gamme|prenom|deuxieme|derniermot|droit|canape|fiche|famille ...]
+Usage : python3 tiktok/build-promo.py [pull|etapes|vetements|noel|odeur|petites|transmission|offrir|questions|gamme|prenom|deuxieme|derniermot|droit|canape|fiche|famille|laine|placard|enfants|marque ...]
 Plans : vidéos Pexels (licence libre) du dossier videos/ ou téléchargées par identifiant.
 """
 import subprocess, os, sys, pathlib, tempfile
@@ -251,6 +251,59 @@ V = {
   ],
   fin=["Coussin souvenir 69 €", "les suivants 55 €", ""],
   appel="Rien à payer avant confirmation",
+ ),
+ # Nouveau décor (8 décembre) : promotion de maison-lignee.fr
+ 'laine': dict(
+  titre='Son pull en laine',
+  plans=[
+   (7794088, 2.0, 3.2, ["Elle portait ce pull", "tous les hivers."], 'hook', None),
+   (6646758, 0.0, 3.0, ["On y cherche encore", "son odeur."], 'n', None),
+   (5900098, 3.0, 3.0, ["Chaque maille", "a son histoire."], 'n', None),
+   (6459999, 8.0, 3.4, ["Une couturière partenaire", "en fait un doudou,", "à la main."], 'n', None),
+   (7505275, 3.0, 3.4, ["Pour qu\u2019un enfant", "la garde contre lui."], 'n', None),
+   (7794088, 12.0, 4.6, None, 'end', None),
+  ],
+  fin=["Doudou souvenir", "cousu dans son pull", "99 €"],
+  appel="Cousu à la main en France",
+ ),
+ 'placard': dict(
+  titre='Son placard',
+  plans=[
+   (9218096, 0.5, 3.2, ["Son placard", "est toujours plein."], 'hook', None),
+   (12908968, 1.0, 3.2, ["Vous n\u2019arrivez", "ni à trier, ni à donner."], 'n', None),
+   (7308220, 1.0, 3.2, ["Prenez votre temps.", "Gardez une ou deux pièces."], 'n', None),
+   (6459999, 20.0, 3.2, ["Elles peuvent devenir", "un souvenir cousu main."], 'n', None),
+   (8030204, 3.0, 3.0, ["Coussin, doudou, cadre."], 'n', None),
+   (9218096, 6.0, 4.6, None, 'end', None),
+  ],
+  fin=["Guide gratuit : que faire", "de ses vêtements", "Souvenirs dès 69 €"],
+  appel="Tout est sur notre site",
+ ),
+ 'enfants': dict(
+  titre='Les enfants aussi',
+  plans=[
+   (5894884, 14.0, 3.4, ["Le deuil,", "les enfants le vivent aussi."], 'hook', None),
+   (5894884, 22.0, 3.4, ["Ils n\u2019ont pas toujours", "les mots."], 'n', None),
+   (5894884, 37.0, 3.4, ["Alors ils serrent", "quelque chose."], 'n', None),
+   (6459999, 14.0, 3.2, ["Un doudou cousu", "dans le pull de mamie."], 'n', None),
+   (7505275, 6.0, 3.4, ["Pour qu\u2019elle reste", "tout près, la nuit."], 'n', None),
+   (7794088, 20.0, 4.6, None, 'end', None),
+  ],
+  fin=["Doudou souvenir", "cousu dans ses vêtements", "99 €"],
+  appel="Cousu à la main en France",
+ ),
+ 'marque': dict(
+  titre='Lignée, c\u2019est quoi',
+  plans=[
+   (6271148, 2.0, 3.4, ["Lignée accompagne", "les familles en deuil."], 'hook', None),
+   (9218096, 5.0, 3.2, ["Que faire de ses vêtements ?", "Nous vous guidons."], 'n', None),
+   (6459999, 26.0, 3.2, ["Nous cousons ses vêtements", "en souvenirs."], 'n', None),
+   (7308220, 4.0, 3.2, ["Doudou, coussin, cadre,", "boîte à souvenirs."], 'n', None),
+   (6283473, 1.0, 3.6, ["Et pour préparer l\u2019avenir,", "le carnet « Mes volontés »."], 'n', None),
+   (6283473, 4.0, 4.6, None, 'end', None),
+  ],
+  fin=["Le funéraire, enfin humain", "", ""],
+  appel="Guides et carnet gratuits",
  ),
 }
 
