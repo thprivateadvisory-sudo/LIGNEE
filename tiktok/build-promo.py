@@ -1,7 +1,7 @@
 """TikTok promotionnels Lignée : 4 variantes, 1080x1920, 30 i/s, sans musique
 (le son se choisit dans TikTok au moment de publier).
 
-Usage : python3 tiktok/build-promo.py [pull|etapes|vetements|noel|odeur|petites|transmission|offrir|questions|gamme ...]
+Usage : python3 tiktok/build-promo.py [pull|etapes|vetements|noel|odeur|petites|transmission|offrir|questions|gamme|prenom|deuxieme|derniermot|droit ...]
 Plans : vidéos Pexels (licence libre) du dossier videos/ ou téléchargées par identifiant.
 """
 import subprocess, os, sys, pathlib, tempfile
@@ -154,6 +154,60 @@ V = {
   ],
   fin=["Cousu à la main en France", "Rien à payer avant confirmation", ""],
   appel="Commandez en 2 minutes",
+ ),
+ # Variantes « émotion, abonnés et ventes » (6 décembre)
+ 'prenom': dict(
+  titre='Écrivez son prénom',
+  plans=[
+   (5767251, 3.0, 3.4, ["Cette bougie", "est pour eux."], 'hook', None),
+   (5767251, 14.0, 3.2, ["Ceux qui ne seront pas", "à table cette année."], 'n', None),
+   ('photos-mains', 0.3, 3.4, ["Écrivez son prénom", "en commentaire."], 'n', None),
+   ('aube-champs', 2.0, 3.2, ["Nous les lirons,", "un par un."], 'n', None),
+   (10312216, 30.0, 4.6, None, 'end', None),
+  ],
+  fin=["Vous n\u2019êtes pas seuls", "", ""],
+  appel="Suivez-nous pour traverser ça ensemble",
+ ),
+ 'deuxieme': dict(
+  titre='Le deuxième Noël',
+  plans=[
+   ('rideaux-soleil', 0.4, 3.4, ["On dit que", "le premier Noël", "est le plus dur."], 'hook', None),
+   (5227354, 2.0, 2.6, ["Le deuxième aussi."], 'n', None),
+   ('photos-boite', 1.0, 3.2, ["Parce que les autres", "ont repris leur vie."], 'n', None),
+   (6624500, 1.0, 3.4, ["Et vous, vous pensez", "encore à lui chaque jour."], 'n', None),
+   ('couture-machine', 1.0, 3.0, ["Cette année,", "gardez-le près de vous."], 'n', None),
+   ('couture-gros-plan', 0.5, 3.6, ["Un coussin cousu", "dans sa chemise,", "à serrer le soir de Noël."], 'n', None),
+   ('aube-champs', 8.0, 4.6, None, 'end', None),
+  ],
+  fin=["Doudou souvenir 99 €", "Coussin souvenir 69 €", ""],
+  appel="Délai confirmé sous 24 h",
+ ),
+ 'derniermot': dict(
+  titre='Une dernière chose',
+  plans=[
+   (5708391, 1.0, 3.4, ["Si vous pouviez lui dire", "une dernière chose,"], 'hook', None),
+   (5708391, 19.5, 2.8, ["ce serait quoi ?"], 'n', None),
+   ('photos-mains', 0.3, 3.2, ["Écrivez-le ici.", "Ça mérite d\u2019être dit."], 'n', None),
+   ('brume-campagne', 0.5, 3.0, ["Les mots restent.", "Ses vêtements aussi."], 'n', None),
+   ('couture-gros-plan', 0.5, 3.6, ["Dans sa chemise,", "un coussin pour garder", "un peu de lui."], 'n', None),
+   ('aube-champs', 8.0, 4.6, None, 'end', None),
+  ],
+  fin=["Coussin 69 €, cadre 69 €", "Doudou 99 €", ""],
+  appel="Cousu à la main en France",
+ ),
+ 'droit': dict(
+  titre='Vous avez le droit',
+  plans=[
+   (10312216, 10.0, 3.2, ["Si Noël vous fait peur", "cette année,"], 'hook', None),
+   ('rideaux-soleil', 0.4, 3.0, ["vous avez le droit", "de ne pas aller bien."], 'n', None),
+   (6785798, 1.0, 2.8, ["Le droit de pleurer", "à table."], 'n', None),
+   ('photos-boite', 1.0, 3.2, ["Le droit de mettre", "son assiette quand même."], 'n', None),
+   (6624500, 1.0, 3.2, ["Et le droit de garder", "un morceau de lui", "tout près."], 'n', None),
+   ('couture-gros-plan', 0.5, 3.4, ["Dans sa chemise ou son pull,", "un coussin, un doudou."], 'n', None),
+   ('brume-campagne', 1.0, 4.6, None, 'end', None),
+  ],
+  fin=["Doudou 99 €, coussin 69 €", "cousus dans ses vêtements", "Vous n\u2019êtes pas seuls"],
+  appel="Abonnez-vous à Lignée",
  ),
 }
 

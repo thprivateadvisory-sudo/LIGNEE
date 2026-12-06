@@ -77,3 +77,34 @@ Une autre question ? Posez-la en commentaire, on répond à tout.
 Coussin 69 €, doudou 99 €, cadre 69 €, boîte 149 €. Cousu à la main en France. 🤍
 Lequel choisiriez-vous ? Lien en bio.
 #deuil #souvenir #doudousouvenir #cadeaunoel #lignee
+
+# Variantes « émotion, abonnés et ventes » (6 décembre)
+
+Inspirées des commentaires reçus : les gens écrivent à ceux qu'ils ont perdus. Chaque vidéo invite à commenter, puis finit doucement sur le produit.
+
+| Fichier | Accroche | Rôle |
+|---|---|---|
+| `lignee-tiktok-promo-prenom.mp4` (16 s) | « Cette bougie est pour eux. » | Abonnés : « Écrivez son prénom en commentaire » |
+| `lignee-tiktok-promo-droit.mp4` (21 s) | « Si Noël vous fait peur cette année » | Abonnés et ventes : soutien, puis doudou et coussin |
+| `lignee-tiktok-promo-derniermot.mp4` (19 s) | « Si vous pouviez lui dire une dernière chose » | Commentaires, puis coussin, cadre, doudou |
+| `lignee-tiktok-promo-deuxieme.mp4` (21 s) | « On dit que le premier Noël est le plus dur. » | Ventes : coussin à serrer le soir de Noël |
+
+**Cette bougie est pour eux**
+Cette bougie est pour tous ceux qui ne seront pas à table cette année. 🤍
+Écrivez son prénom en commentaire. Nous les lirons, un par un.
+#deuil #noel #ilsnousmanquent #souvenir #lignee
+
+**Vous avez le droit**
+Si Noël vous fait peur cette année, vous avez le droit de ne pas aller bien. 🤍
+Abonnez-vous : nous parlons du deuil avec douceur, toute l'année.
+#deuil #noelsanslui #santementale #souvenir #lignee
+
+**Une dernière chose**
+Si vous pouviez lui dire une dernière chose, ce serait quoi ? 🤍
+Écrivez-le ici. Ça mérite d'être dit.
+#deuil #ilmemanque #elleememanque #souvenir #lignee
+
+**Le deuxième Noël**
+Le deuxième Noël est souvent aussi dur que le premier. Gardez-le près de vous : un coussin cousu dans sa chemise. 🤍
+Délai confirmé sous 24 h, rien à payer avant. Lien en bio.
+#deuil #noelsanslui #coussinsouvenir #faitmainenfrance #lignee
