@@ -108,3 +108,26 @@ Si vous pouviez lui dire une dernière chose, ce serait quoi ? 🤍
 Le deuxième Noël est souvent aussi dur que le premier. Gardez-le près de vous : un coussin cousu dans sa chemise. 🤍
 Délai confirmé sous 24 h, rien à payer avant. Lien en bio.
 #deuil #noelsanslui #coussinsouvenir #faitmainenfrance #lignee
+
+# Coussin souvenir : 3 variantes (7 décembre)
+
+| Fichier | Accroche | Levier |
+|---|---|---|
+| `lignee-tiktok-promo-canape.mp4` (21 s) | « Sa place sur le canapé est restée vide. » | Émotion : le coussin reprend sa place |
+| `lignee-tiktok-promo-fiche.mp4` (24 s) | « Le coussin souvenir, ce qu'il faut savoir. » | Fiche produit : formats, prix, photos, tissus rendus |
+| `lignee-tiktok-promo-famille.mp4` (19 s) | « Vous êtes trois enfants. Il reste ses chemises. » | Prix dégressif : un coussin pour chacun |
+
+**Sa place**
+Sa place sur le canapé est restée vide. Sa chemise préférée peut la reprendre. 🤍
+Coussin souvenir cousu à la main en France, 69 €. Lien en bio.
+#deuil #coussinsouvenir #papamemanque #souvenir #lignee
+
+**Ce qu'il faut savoir**
+Le coussin souvenir en 20 secondes : 40 × 40 cm à 69 €, 50 × 50 cm à 79 €. Photos pendant la confection, tissus restants rendus, retour en point relais inclus. 🤍
+Une question ? Écrivez-la en commentaire.
+#coussinsouvenir #deuil #faitmainenfrance #souvenir #lignee
+
+**Un pour chacun**
+Ses chemises, un coussin pour chacun de ses enfants. 69 € le premier, 55 € les suivants. 🤍
+Rien à payer avant confirmation. Lien en bio.
+#deuil #coussinsouvenir #famille #souvenir #lignee

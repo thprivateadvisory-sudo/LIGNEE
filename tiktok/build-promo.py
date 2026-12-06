@@ -1,7 +1,7 @@
 """TikTok promotionnels Lignée : 4 variantes, 1080x1920, 30 i/s, sans musique
 (le son se choisit dans TikTok au moment de publier).
 
-Usage : python3 tiktok/build-promo.py [pull|etapes|vetements|noel|odeur|petites|transmission|offrir|questions|gamme|prenom|deuxieme|derniermot|droit ...]
+Usage : python3 tiktok/build-promo.py [pull|etapes|vetements|noel|odeur|petites|transmission|offrir|questions|gamme|prenom|deuxieme|derniermot|droit|canape|fiche|famille ...]
 Plans : vidéos Pexels (licence libre) du dossier videos/ ou téléchargées par identifiant.
 """
 import subprocess, os, sys, pathlib, tempfile
@@ -208,6 +208,49 @@ V = {
   ],
   fin=["Doudou 99 €, coussin 69 €", "cousus dans ses vêtements", "Vous n\u2019êtes pas seuls"],
   appel="Abonnez-vous à Lignée",
+ ),
+ # Coussin souvenir (7 décembre)
+ 'canape': dict(
+  titre='Sa place',
+  plans=[
+   ('rideaux-soleil', 0.4, 3.4, ["Sa place sur le canapé", "est restée vide."], 'hook', None),
+   (5227354, 2.0, 2.8, ["Personne n\u2019ose", "s\u2019y asseoir."], 'n', None),
+   ('photos-boite', 1.0, 3.2, ["Sa chemise préférée", "attend dans l\u2019armoire."], 'n', None),
+   ('couture-machine', 1.0, 3.4, ["Une couturière partenaire", "en fait un coussin."], 'n', None),
+   ('couture-gros-plan', 0.5, 3.2, ["Avec ses boutons,", "sa poche."], 'n', None),
+   (6624500, 1.0, 3.2, ["Et il retrouve", "sa place."], 'n', None),
+   ('aube-champs', 8.0, 4.6, None, 'end', None),
+  ],
+  fin=["Coussin souvenir", "cousu dans sa chemise", "69 €"],
+  appel="Cousu à la main en France",
+ ),
+ 'fiche': dict(
+  titre='Le coussin souvenir',
+  plans=[
+   ('couture-gros-plan', 0.3, 3.2, ["Le coussin souvenir,", "ce qu\u2019il faut savoir."], 'hook', None),
+   ('photos-boite', 1.0, 3.0, ["Cousu dans sa chemise", "ou son pull."], 'n', None),
+   ('couture-machine', 1.0, 3.0, ["Format 40 × 40 cm"], 'n', "69 €"),
+   ('couture-gros-plan', 3.0, 3.0, ["Format 50 × 50 cm"], 'n', "79 €"),
+   (6624500, 1.0, 3.2, ["Ses boutons et sa poche", "restent à leur place."], 'n', None),
+   ('photos-mains', 0.3, 3.2, ["Vous recevez des photos", "pendant la confection."], 'n', None),
+   (6785798, 1.0, 3.2, ["Et les tissus restants", "vous sont rendus."], 'n', None),
+   ('aube-champs', 8.0, 4.6, None, 'end', None),
+  ],
+  fin=["Retour en point relais inclus", "Coussin souvenir 69 €", ""],
+  appel="Rien à payer avant confirmation",
+ ),
+ 'famille': dict(
+  titre='Un pour chacun',
+  plans=[
+   ('photos-boite', 1.0, 3.6, ["Vous êtes trois enfants.", "Il reste ses chemises."], 'hook', None),
+   (6785798, 1.0, 3.0, ["Personne n\u2019ose", "les partager."], 'n', None),
+   ('couture-machine', 1.0, 3.2, ["Et si chacun", "gardait la sienne ?"], 'n', None),
+   ('couture-gros-plan', 0.5, 3.0, ["Une chemise,", "un coussin."], 'n', None),
+   (6624500, 1.0, 3.4, ["69 € le premier.", "55 € les suivants."], 'n', None),
+   ('aube-champs', 8.0, 4.6, None, 'end', None),
+  ],
+  fin=["Coussin souvenir 69 €", "les suivants 55 €", ""],
+  appel="Rien à payer avant confirmation",
  ),
 }
 
