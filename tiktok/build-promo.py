@@ -1,7 +1,7 @@
 """TikTok promotionnels Lignée : 4 variantes, 1080x1920, 30 i/s, sans musique
 (le son se choisit dans TikTok au moment de publier).
 
-Usage : python3 tiktok/build-promo.py [pull|etapes|vetements|noel|odeur|petites|transmission|offrir|questions|gamme|prenom|deuxieme|derniermot|droit|canape|fiche|famille|laine|placard|enfants|marque ...]
+Usage : python3 tiktok/build-promo.py [pull|etapes|vetements|noel|odeur|petites|transmission|offrir|questions|gamme|prenom|deuxieme|derniermot|droit|canape|fiche|famille|laine|placard|enfants|marque|fauteuil|nuit|album|table ...]
 Plans : vidéos Pexels (licence libre) du dossier videos/ ou téléchargées par identifiant.
 """
 import subprocess, os, sys, pathlib, tempfile
@@ -305,6 +305,59 @@ V = {
   fin=["Le funéraire, enfin humain", "", ""],
   appel="Guides et carnet gratuits",
  ),
+ # Émotion et promotion, décor neuf (7 décembre)
+ 'fauteuil': dict(
+  titre='Son fauteuil',
+  plans=[
+   (7347890, 1.0, 3.2, ["Son fauteuil", "est resté là."], 'hook', None),
+   (5197762, 5.0, 3.2, ["On le regarde", "sans oser s\u2019y asseoir."], 'n', None),
+   (9559155, 0.5, 3.0, ["Sa chemise préférée", "attend toujours."], 'n', None),
+   (5815279, 4.0, 3.4, ["Une couturière partenaire", "en fait un coussin,", "avec ses boutons."], 'n', None),
+   (6343713, 2.0, 3.6, ["Et le fauteuil", "retrouve un peu de lui."], 'n', None),
+   (6343713, 12.0, 4.6, None, 'end', None),
+  ],
+  fin=["Coussin souvenir", "cousu dans sa chemise", "69 €"],
+  appel="Cousu à la main en France",
+ ),
+ 'nuit': dict(
+  titre='Le soir',
+  plans=[
+   (7505273, 0.5, 3.4, ["Depuis que papi est parti,", "elle pleure le soir."], 'hook', None),
+   (6684197, 13.0, 3.0, ["Elle demande", "où il est."], 'n', None),
+   (7794088, 6.0, 3.0, ["Son pull était encore", "dans l\u2019armoire."], 'n', None),
+   (6459999, 30.0, 3.2, ["Une couturière", "en a fait un doudou."], 'n', None),
+   (6156507, 2.0, 3.8, ["Maintenant,", "elle s\u2019endort contre papi."], 'n', None),
+   (6156497, 6.0, 4.6, None, 'end', None),
+  ],
+  fin=["Doudou souvenir", "cousu dans ses vêtements", "99 €"],
+  appel="Cousu à la main en France",
+ ),
+ 'album': dict(
+  titre='Les photos',
+  plans=[
+   (8057772, 1.0, 3.4, ["Certains soirs,", "on ressort les photos."], 'hook', None),
+   (11272050, 3.0, 3.0, ["Chaque visage", "serre le cœur."], 'n', None),
+   (34393391, 2.0, 3.0, ["On voudrait les garder", "tout près."], 'n', None),
+   (6459999, 34.0, 3.4, ["Un cadre en tissu", "cousu dans sa chemise,", "autour de sa photo."], 'n', None),
+   (8848813, 3.0, 3.4, ["Pour le transmettre", "à ceux qui viennent."], 'n', None),
+   (11272050, 12.0, 4.6, None, 'end', None),
+  ],
+  fin=["Cadre tissu et photo 69 €", "Boîte à souvenirs 149 €", ""],
+  appel="Faits main en France",
+ ),
+ 'table': dict(
+  titre='À table',
+  plans=[
+   (3197793, 8.0, 3.4, ["L\u2019an dernier,", "c\u2019est elle qui servait."], 'hook', None),
+   (6252535, 5.0, 3.2, ["Cette année,", "une bougie à sa place."], 'n', None),
+   (5197762, 20.0, 3.0, ["Mais on peut garder", "un peu d\u2019elle à table."], 'n', None),
+   (7794088, 14.0, 3.2, ["Son pull devient un coussin,", "un doudou, un cadre."], 'n', None),
+   (6156497, 1.0, 3.4, ["Un souvenir à offrir", "à chacun pour Noël."], 'n', None),
+   (6252535, 25.0, 4.6, None, 'end', None),
+  ],
+  fin=["Coussin 69 €, cadre 69 €", "Doudou 99 €", ""],
+  appel="Cousu à la main en France",
+ ),
 }
 
 CACHE = os.path.expanduser('~/.cache/lignee-pexels'); os.makedirs(CACHE, exist_ok=True)
@@ -373,7 +426,7 @@ def construire(nom):
         png = f'{tmp}/o{i}.png'
         carte_fin(v, png) if style == 'end' else carte(lines, style, sur, png)
         src = clip_path(clip)
-        cx = {6918039: '1100'}.get(clip, '(iw-ow)/2')  # recadrage horizontal particulier
+        cx = {6918039: '1100', 6252535: '2000'}.get(clip, '(iw-ow)/2')  # recadrage horizontal particulier
         vf = (f"scale=w=1080:h=1920:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:1920:{cx}:0,"
               "zoompan=z='1+0.0009*on':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1080x1920:fps=30,"
               "eq=saturation=0.78:brightness=-0.05:contrast=1.03,colorbalance=rm=0.04:bm=-0.04,vignette=PI/5")

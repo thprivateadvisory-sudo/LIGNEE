@@ -161,3 +161,34 @@ Les enfants n'ont pas toujours les mots pour leur chagrin. Un doudou cousu dans 
 Lignée accompagne les familles avant, pendant et après un décès. Guides gratuits, carnet « Mes volontés » et souvenirs cousus dans les vêtements de ceux qu'on aime. 🤍
 Abonnez-vous pour nous suivre.
 #deuil #funeraire #obseques #souvenir #lignee
+
+# Émotion et promotion, décor neuf (7 décembre)
+
+Nouveaux plans Pexels : fauteuil vide, coussin sur un fauteuil, chemise sur un portant, pluie sur la vitre, bougie, enfant et peluche, album photo, repas de Noël.
+
+| Fichier | Accroche | Produit |
+|---|---|---|
+| `lignee-tiktok-promo-fauteuil.mp4` (19 s) | « Son fauteuil est resté là. » | Coussin 69 € |
+| `lignee-tiktok-promo-nuit.mp4` (19 s) | « Depuis que papi est parti, elle pleure le soir. » | Doudou 99 € |
+| `lignee-tiktok-promo-album.mp4` (19 s) | « Certains soirs, on ressort les photos. » | Cadre 69 €, boîte 149 € |
+| `lignee-tiktok-promo-table.mp4` (19 s) | « L'an dernier, c'est elle qui servait. » | Gamme, cadeau de Noël |
+
+**Son fauteuil**
+Son fauteuil est resté là, et sa chemise préférée aussi. Cousue en coussin, elle lui rend un peu de lui. 🤍
+Coussin souvenir 69 €, cousu à la main en France. Lien en bio.
+#deuil #coussinsouvenir #papamemanque #souvenir #lignee
+
+**Le soir**
+Les enfants aussi cherchent ceux qui sont partis. Un doudou cousu dans le pull de papi, pour s'endormir contre lui. 🤍
+Doudou souvenir 99 €. Lien en bio.
+#deuil #deuilenfant #doudousouvenir #papimemanque #lignee
+
+**Les photos**
+Certains soirs, on ressort les photos. Un cadre en tissu cousu dans sa chemise les garde tout près. 🤍
+Cadre 69 €, boîte à souvenirs 149 €. Lien en bio.
+#deuil #souvenir #photosdefamille #transmission #lignee
+
+**À table**
+L'an dernier, c'est elle qui servait. Cette année, gardez un peu d'elle à table. 🤍
+Coussin, doudou ou cadre cousu dans ses vêtements, à offrir pour Noël. Lien en bio.
+#noel #deuil #cadeaunoel #mamiememanque #lignee
