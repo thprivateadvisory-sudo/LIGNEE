@@ -1,7 +1,7 @@
 """TikTok promotionnels Lignée : 4 variantes, 1080x1920, 30 i/s, sans musique
 (le son se choisit dans TikTok au moment de publier).
 
-Usage : python3 tiktok/build-promo.py [pull|etapes|vetements|noel|odeur|petites|transmission|offrir|questions|gamme|prenom|deuxieme|derniermot|droit|canape|fiche|famille|laine|placard|enfants|marque|fauteuil|nuit|album|table ...]
+Usage : python3 tiktok/build-promo.py [pull|etapes|vetements|noel|odeur|petites|transmission|offrir|questions|gamme|prenom|deuxieme|derniermot|droit|canape|fiche|famille|laine|placard|enfants|marque|fauteuil|nuit|album|table|calendrier|quoidire|habitudes|fetes ...]
 Plans : vidéos Pexels (licence libre) du dossier videos/ ou téléchargées par identifiant.
 """
 import subprocess, os, sys, pathlib, tempfile
@@ -357,6 +357,61 @@ V = {
   ],
   fin=["Coussin 69 €, cadre 69 €", "Doudou 99 €", ""],
   appel="Cousu à la main en France",
+ ),
+ # Sur le deuil (7 décembre)
+ 'calendrier': dict(
+  titre='Pas de date de fin',
+  plans=[
+   (5197762, 2.0, 3.4, ["Le deuil", "n\u2019a pas de date de fin."], 'hook', None),
+   (6961946, 2.0, 3.0, ["On vous dira", "de tourner la page."], 'n', None),
+   (8057772, 4.0, 2.6, ["Certains jours, ça va."], 'n', None),
+   (11272050, 8.0, 3.2, ["D\u2019autres, une photo", "suffit à tout rouvrir."], 'n', None),
+   (6252535, 10.0, 2.6, ["C\u2019est normal."], 'n', None),
+   (6961946, 7.0, 3.6, ["Vous n\u2019avez pas à aller mieux", "pour rassurer les autres."], 'n', None),
+   (5366344, 4.0, 4.6, None, 'end', None),
+  ],
+  fin=["Abonnez-vous", "pour parler du deuil avec douceur", ""],
+  appel="Guides gratuits sur notre site",
+ ),
+ 'quoidire': dict(
+  titre='Quoi dire',
+  plans=[
+   (3197867, 2.0, 3.2, ["Quoi dire à quelqu\u2019un", "en deuil ?"], 'hook', None),
+   (8848813, 10.0, 3.0, ["« Je pense à toi. »"], 'n', "1"),
+   (34393391, 4.0, 3.2, ["« Tu veux me parler", "de lui ? »"], 'n', "2"),
+   (3197793, 15.0, 3.2, ["« Je t\u2019apporte à manger", "mardi. »"], 'n', "3"),
+   (5894884, 38.0, 3.6, ["Et parfois, rien.", "Juste être là."], 'n', "4"),
+   (6283473, 3.0, 4.6, None, 'end', None),
+  ],
+  fin=["Abonnez-vous", "pour parler du deuil avec douceur", ""],
+  appel="Envoyez-la à un proche",
+ ),
+ 'habitudes': dict(
+  titre='Les petites habitudes',
+  plans=[
+   (9559155, 0.5, 3.2, ["Le deuil, c\u2019est aussi", "les petites habitudes."], 'hook', None),
+   (12908968, 2.0, 2.8, ["Laisser ses affaires", "à leur place."], 'n', None),
+   (6646758, 0.0, 3.0, ["Dormir avec son pull."], 'n', None),
+   (3197867, 8.0, 3.0, ["Mettre son assiette", "par habitude."], 'n', None),
+   (6252535, 20.0, 3.2, ["Réécouter son message", "pour entendre sa voix."], 'n', None),
+   (7347890, 4.0, 3.6, ["Et vous, quelle est", "votre petite habitude ?"], 'n', None),
+   (5197762, 30.0, 4.6, None, 'end', None),
+  ],
+  fin=["Abonnez-vous", "pour parler du deuil avec douceur", ""],
+  appel="Guides gratuits sur notre site",
+ ),
+ 'fetes': dict(
+  titre='Noël en deuil',
+  plans=[
+   (6283473, 1.0, 3.2, ["Noël en deuil :", "4 choses qui aident."], 'hook', None),
+   (6271148, 4.0, 3.0, ["Allumer une bougie", "pour lui."], 'n', "1"),
+   (3197867, 4.0, 3.0, ["Dire son prénom", "à table."], 'n', "2"),
+   (5197762, 12.0, 3.0, ["S\u2019autoriser", "à partir plus tôt."], 'n', "3"),
+   (6343713, 4.0, 3.4, ["Garder quelque chose", "à lui, près de vous."], 'n', "4"),
+   (35076324, 1.0, 4.6, None, 'end', None),
+  ],
+  fin=["Abonnez-vous :", "on traverse ça ensemble", ""],
+  appel="Souvenirs cousus main sur notre site",
  ),
 }
 

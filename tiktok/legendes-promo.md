@@ -192,3 +192,34 @@ Cadre 69 €, boîte à souvenirs 149 €. Lien en bio.
 L'an dernier, c'est elle qui servait. Cette année, gardez un peu d'elle à table. 🤍
 Coussin, doudou ou cadre cousu dans ses vêtements, à offrir pour Noël. Lien en bio.
 #noel #deuil #cadeaunoel #mamiememanque #lignee
+
+# Sur le deuil (7 décembre)
+
+Vidéos de fond, sans produit au premier plan : elles servent à gagner des abonnés et la confiance des familles.
+
+| Fichier | Accroche | Rôle |
+|---|---|---|
+| `lignee-tiktok-promo-calendrier.mp4` (21 s) | « Le deuil n'a pas de date de fin. » | Réconforter, être enregistrée |
+| `lignee-tiktok-promo-quoidire.mp4` (19 s) | « Quoi dire à quelqu'un en deuil ? » | Être partagée à un proche |
+| `lignee-tiktok-promo-habitudes.mp4` (21 s) | « Le deuil, c'est aussi les petites habitudes. » | Faire commenter |
+| `lignee-tiktok-promo-fetes.mp4` (18 s) | « Noël en deuil : 4 choses qui aident. » | Conseils de saison, lien doux vers les souvenirs |
+
+**Pas de date de fin**
+Le deuil n'a pas de date de fin. Certains jours ça va, d'autres une photo suffit à tout rouvrir. C'est normal. 🤍
+Enregistrez cette vidéo pour les jours difficiles.
+#deuil #chagrin #perteduneproche #santementale #lignee
+
+**Quoi dire**
+Quand on ne sait pas quoi dire à quelqu'un en deuil, ces mots simples aident. Et parfois, il suffit d'être là. 🤍
+Envoyez-la à quelqu'un qui en a besoin.
+#deuil #soutien #amitie #perteduneproche #lignee
+
+**Les petites habitudes**
+Mettre son assiette par habitude. Dormir avec son pull. Réécouter son message. 🤍
+Et vous, quelle est votre petite habitude ? Vous pouvez l'écrire ici.
+#deuil #ilmemanque #ellememanque #souvenir #lignee
+
+**Noël en deuil**
+Noël en deuil : une bougie, son prénom à table, le droit de partir plus tôt, et quelque chose à lui près de vous. 🤍
+Abonnez-vous, on traverse ça ensemble.
+#noel #deuil #noelsanslui #santementale #lignee
