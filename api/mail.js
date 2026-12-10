@@ -44,7 +44,7 @@ export function commande(s) {
 
 const ETAPES = [
   ['Nous vous écrivons', 'Sous 24 h ouvrées : l’adresse pour nous confier ses vêtements et le délai de confection.'],
-  ['Vous nous confiez ses vêtements', 'En envoi suivi, ou en main propre sur rendez-vous. Nous vous envoyons une photo dès leur arrivée.'],
+  ['Vous nous confiez ses vêtements', 'Par envoi suivi (Colissimo ou point relais), avec notre guide d'envoi. Nous vous envoyons une photo dès leur arrivée.'],
   ['Nous cousons à la main', 'Des photos vous sont envoyées pendant la confection.'],
   ['Vous le recevez', 'Avec les tissus restants et une carte signée.']
 ];
