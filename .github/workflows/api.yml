@@ -2,6 +2,7 @@
 # Secrets GitHub à créer (Settings → Secrets and variables → Actions) :
 #   CLOUDFLARE_API_TOKEN   jeton Cloudflare « Edit Cloudflare Workers »
 #   STRIPE_SECRET_KEY      clé secrète Stripe (sk_live_…)
+#   RESEND_API_KEY         clé Resend (re_…) : e-mail « Merci pour votre commande » au client
 name: Serveur de paiement
 
 on:
@@ -25,6 +26,17 @@ jobs:
             STRIPE_SECRET_KEY
         env:
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+      - name: Clé d'envoi des e-mails de confirmation (Resend)
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        working-directory: api
+        run: |
+          if [ -z "$RESEND_API_KEY" ]; then
+            echo "::warning::Secret RESEND_API_KEY absent : les clients ne reçoivent pas l'e-mail de confirmation de commande."
+          else
+            printf '%s' "$RESEND_API_KEY" | npx --yes wrangler@4.165.0 secret put RESEND_API_KEY
+          fi
       - name: Vérifier le serveur et la clé Stripe
         run: |
           URL=https://lignee-paiement.muddy-fog-dddb.workers.dev

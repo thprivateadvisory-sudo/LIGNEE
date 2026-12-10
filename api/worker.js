@@ -2,8 +2,13 @@
    Rôle unique : préparer un paiement Stripe pour un souvenir et en donner l'état.
    Le paiement lui-même (carte, Apple Pay, Google Pay) s'affiche dans commande.html.
 
-   Secret attendu : STRIPE_SECRET_KEY (jamais dans le code, voir .github/workflows/api.yml).
+   Après paiement : e-mail « Merci pour votre commande » au client (api/mail.js), déclenché par le
+   webhook Stripe (/stripe) et, en secours, par la page merci.html. Jamais deux fois (clé d'idempotence).
+
+   Secrets attendus : STRIPE_SECRET_KEY, RESEND_API_KEY (jamais dans le code, voir .github/workflows/api.yml).
    Les prix sont fixés ICI, côté serveur : le navigateur ne peut pas les modifier. */
+
+import { commande, envoyer } from './mail.js';
 
 const SITE = 'https://maison-lignee.fr';
 const ORIGINES = [SITE, 'https://www.maison-lignee.fr'];
@@ -114,8 +119,22 @@ export function parametresSession(d) {
   };
 }
 
+/* E-mail de confirmation d'une commande Lignée payée. Relit toujours la session chez Stripe :
+   un appel extérieur ne peut donc rien envoyer pour une commande qui n'existe pas ou n'est pas payée. */
+export async function confirmer(env, id) {
+  if (!/^cs_(live|test)_[A-Za-z0-9]+$/.test(id || '')) return 'identifiant invalide';
+  if (!env.RESEND_API_KEY) return 'RESEND_API_KEY absente';
+  const s = await stripe(env, 'GET', 'checkout/sessions/' + id + '?expand[]=line_items');
+  if (!String(s.client_reference_id || '').startsWith('LS-')) return 'pas une commande Lignée';
+  if (s.status !== 'complete' || !['paid', 'no_payment_required'].includes(s.payment_status)) return 'non payée';
+  const c = commande(s);
+  if (!c.email) return 'sans e-mail';
+  await envoyer(env, c, 'confirmation-' + s.id);
+  return 'envoyé';
+}
+
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const origine = req.headers.get('Origin') || '';
     const url = new URL(req.url);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: entetes(origine) });
@@ -126,10 +145,26 @@ export default {
         const s = await stripe(env, 'POST', 'checkout/sessions', parametresSession(d));
         return reponse({ clientSecret: s.client_secret }, 200, origine);
       }
+      // Webhook Stripe : checkout.session.completed (et paiement différé réussi).
+      if (url.pathname === '/stripe' && req.method === 'POST') {
+        const ev = await req.json().catch(() => ({}));
+        const types = ['checkout.session.completed', 'checkout.session.async_payment_succeeded'];
+        const id = ev && ev.data && ev.data.object && ev.data.object.id;
+        if (!types.includes(ev.type) || !id) return reponse({ recu: true }, 200, origine);
+        try {
+          return reponse({ recu: true, mail: await confirmer(env, id) }, 200, origine);
+        } catch (e) {
+          console.error('confirmation', id, e.message);
+          return reponse({ erreur: e.message }, 500, origine); // Stripe réessaiera
+        }
+      }
       if (url.pathname === '/session' && req.method === 'GET') {
         const id = url.searchParams.get('id') || '';
         if (!/^cs_(live|test)_[A-Za-z0-9]+$/.test(id)) return reponse({ erreur: 'Identifiant invalide' }, 400, origine);
         const s = await stripe(env, 'GET', 'checkout/sessions/' + id);
+        // Secours si le webhook n'est pas passé : envoi le jour même du paiement uniquement.
+        if (s.status === 'complete' && Date.now() / 1000 - s.created < 86400 && ctx && ctx.waitUntil)
+          ctx.waitUntil(confirmer(env, id).catch(e => console.error('confirmation', id, e.message)));
         return reponse({
           statut: s.status, paiement: s.payment_status, total: s.amount_total,
           email: s.customer_details && s.customer_details.email,
