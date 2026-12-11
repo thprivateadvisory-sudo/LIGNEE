@@ -40,3 +40,38 @@ POV : tu offres à ta mère un coussin cousu dans la chemise de papa. Elle a com
 ## Commentaire épinglé (le même pour les quatre)
 
 Vous pouvez nous écrire en message privé si vous avez une question sur ses vêtements, on répond à chaque famille 🤍
+
+---
+---
+
+# Série 2 : autres sujets (bijou, cadre, naissance, boîte)
+
+## 5. Bijou empreinte · lignee-promo-bijou.mp4 (18 s)
+
+L'empreinte de son doigt ou quelques mots de son écriture, gravés sur un pendentif, une bague ou un bracelet. Un bijou qu'on touche quand il nous manque 🤍 Fait main en France, commande par le lien en bio.
+
+#deuil #bijouempreinte #empreinte #souvenir #bijougrave #pendentif #faitmain #madeinfrance #ilmemanque #hommage
+
+---
+
+## 6. Cadre · lignee-promo-cadre.mp4 (18 s)
+
+Sa plus belle photo, entourée du tissu de sa chemise ou de sa robe. Pour qu'il retrouve sa place sur le mur, parmi vous 🤍 Fait main en France, lien en bio.
+
+#deuil #cadrephoto #souvenir #photodefamille #hommage #faitmain #madeinfrance #decoration #famille
+
+---
+
+## 7. Naissance · lignee-promo-naissance.mp4 (19 s)
+
+Elle ne connaîtra jamais son arrière-grand-père. Mais elle dormira avec lui : un doudou cousu dans sa chemise, pour lui raconter plus tard d'où elle vient 🤍 Lien en bio.
+
+#naissance #bebe #transmission #famille #doudou #doudousouvenir #souvenir #arrieregrandpere #faitmain #madeinfrance
+
+---
+
+## 8. Boîte à souvenirs · lignee-promo-boite.mp4 (18 s)
+
+Ses photos, ses lettres, sa montre, ses lunettes. Tout ce qui raconte sa vie, réuni dans une boîte en bois gravée à son nom 🤍 Fait main en France, lien en bio.
+
+#deuil #boiteasouvenirs #souvenir #lettres #photos #hommage #faitmain #madeinfrance #famille #memoire

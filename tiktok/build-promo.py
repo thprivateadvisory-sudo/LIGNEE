@@ -51,7 +51,42 @@ V = {
   (10833065, 11.0, 3.0, ["Ce Noël, il sera", "un peu là."], 'n'),
   (35282436, 14.0, 4.4, None, 'end'),
  ]),
+ # Série 2 : bijou, cadre, naissance, boîte
+ 'bijou': dict(end=('Son empreinte,', 'gravée pour toujours.', 'Fait main en France'), S=[
+  (8116708, 2.0, 3.2, ["Son empreinte,", "tout près", "de votre cœur."], 'hook'),
+  (6263169, 2.0, 3.0, ["L’empreinte de son doigt,"], 'n'),
+  (6262806, 3.0, 3.0, ["ou quelques mots", "de son écriture,"], 'n'),
+  (8116708, 14.0, 3.4, ["gravés sur un pendentif,", "une bague ou un bracelet."], 'n'),
+  (8195663, 3.5, 3.4, ["Un bijou qu’on touche", "quand il nous manque."], 'n'),
+  (6263169, 7.0, 4.4, None, 'end'),
+ ]),
+ 'cadre': dict(end=('Sa photo, dans le tissu', 'de ses vêtements.', 'Fait main en France'), S=[
+  (6376344, 1.0, 3.0, ["Il manque quelqu’un", "sur ce mur."], 'hook'),
+  (8848819, 18.0, 3.0, ["Choisissez", "sa plus belle photo."], 'n'),
+  (4067804, 3.0, 3.4, ["Le passe-partout est recouvert", "de sa chemise.", "Ou de sa robe."], 'n'),
+  (5900168, 2.0, 3.2, ["Fait main en France.", "Avec le tissu restant."], 'n'),
+  (10302166, 9.0, 3.4, ["Et il retrouve sa place,", "parmi vous."], 'n'),
+  (6376344, 8.0, 4.4, None, 'end'),
+ ]),
+ 'naissance': dict(end=('Pour faire connaître', 'ceux qui sont partis.'), S=[
+  (7279146, 1.0, 3.4, ["Elle ne connaîtra jamais", "son arrière-grand-père."], 'hook'),
+  (7918424, 2.0, 3.0, ["Mais elle dormira", "avec lui."], 'n'),
+  (6392203, 1.0, 3.2, ["Un doudou cousu", "dans sa chemise."], 'n'),
+  (7918436, 2.0, 3.4, ["Pour lui raconter, plus tard,", "d’où elle vient."], 'n'),
+  (8848819, 22.0, 3.2, ["Cousu à la main en France,", "dans ses vêtements."], 'n'),
+  (6392203, 5.0, 4.4, None, 'end'),
+ ]),
+ 'boite': dict(end=('Une boîte en bois', 'gravée à son nom.', 'Fait main en France'), S=[
+  (10302168, 1.0, 3.2, ["Ses photos. Ses lettres.", "Sa montre."], 'hook'),
+  (8848819, 4.0, 3.0, ["On n’ose ni les jeter,", "ni les ranger."], 'n'),
+  (3158150, 2.0, 3.2, ["Ils méritent", "une vraie place."], 'n'),
+  (10302168, 9.0, 3.2, ["Tout ce qui raconte", "sa vie, au même endroit."], 'n'),
+  (5900273, 1.0, 3.4, ["Gravée à son nom.", "Faite main en France."], 'n'),
+  (3158150, 12.0, 4.4, None, 'end'),
+ ]),
 }
+CX.update({8116708: 0.5, 6262806: 0.4, 6263169: 0.3, 8195663: 0.55, 4067804: 0.6, 5900168: 0.5,
+           8848819: 0.5, 10302166: 0.5, 3158150: 0.45, 7918424: 0.5, 7918436: 0.3})
 
 def clip_path(c):
     p = f'{CACHE}/{c}.mp4'
@@ -76,7 +111,7 @@ def card(lines, style, path, end):
         c('Lignée', SERIF, 130, 740, (245, 236, 220, 255))
         c(end[0], ITAL, 66, 910, (235, 222, 200, 255))
         c(end[1], ITAL, 66, 985, (235, 222, 200, 255))
-        c('Cousu main en France', SANS, 40, 1110, (214, 180, 120, 255))
+        c(end[2] if len(end) > 2 else 'Cousu main en France', SANS, 40, 1110, (214, 180, 120, 255))
         d.rounded_rectangle((190, 1220, 890, 1330), radius=55, fill=(214, 180, 120, 255))
         c('Commandez : lien en bio', SANS, 46, 1248, (30, 22, 14, 255))
         c('maison-lignee.fr', SANS, 42, 1380, (245, 236, 220, 230))
@@ -109,7 +144,7 @@ def build(name):
     for i, (clip, st, du, lines, style) in enumerate(spec['S']):
         png = f'{TMP}{name}{i}.png'; card(lines, style, png, spec['end'])
         cx = CX.get(clip, 0.5)
-        vf = (f"scale=-2:1920:flags=lanczos,crop=1080:1920:(iw-1080)*{cx}:0,"
+        vf = (f"scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:1920:(iw-1080)*{cx}:(ih-1920)/2,"
               "zoompan=z='1+0.0009*on':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1080x1920:fps=30,"
               "eq=saturation=0.8:brightness=-0.05:contrast=1.03,colorbalance=rm=0.04:bm=-0.04,vignette=PI/5")
         if style == 'end': vf += ",gblur=sigma=14"
