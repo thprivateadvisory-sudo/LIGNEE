@@ -29,7 +29,7 @@ Hébergement : GitHub Pages (aucune étape de build).
 3. Le site est en ligne en une ou deux minutes à l'adresse indiquée par GitHub.
 4. Nom de domaine : dans Settings → Pages → Custom domain, saisir le domaine (ex. `maison-lignee.fr`), puis créer chez le registraire les enregistrements DNS indiqués par GitHub. Cocher ensuite « Enforce HTTPS ».
 
-Polices : Cormorant Garamond et Inter sont hébergées avec le site dans `polices/` (licence SIL OFL), sans appel à Google Fonts. Les adresses canoniques et `sitemap.xml` utilisent les URL sans `.html` (ex. `https://maison-lignee.fr/contact`), que GitHub Pages sert directement.
+Polices : Cormorant Garamond et Inter sont hébergées avec le site dans `polices/` (licence SIL OFL), sans appel à Google Fonts. Les adresses canoniques et `sitemap.xml` utilisent les URL sans `.html` (ex. `https://maison-lignee.fr/contact`), que GitHub Pages sert directement. Les liens internes utilisent aussi ces adresses sans `.html` (ex. `href="contact"`, `href="./"` pour l'accueil) : une seule adresse par page pour Google. `404.html` est la page d'erreur servie par GitHub Pages (liens absolus en `/`, car elle s'affiche à n'importe quelle profondeur).
 
 Le fichier `.nojekyll` indique à GitHub Pages de servir les fichiers tels quels.
 
