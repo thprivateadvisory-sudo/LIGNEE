@@ -153,7 +153,7 @@
       z.querySelector('.m-obj').textContent=(NOMS[o.produit]||'Souvenir')+(o.quantite>1?' × '+o.quantite:'');
       z.querySelector('.m-total').textContent=o.total;
       z.querySelector('.m-mail').textContent=email||o.email||'';
-      var a=z.querySelector('.m-reessayer');if(a)a.href=(NOMS[o.produit]?o.produit:'souvenirs')+'.html#commande';
+      var a=z.querySelector('.m-reessayer');if(a)a.href=(NOMS[o.produit]?o.produit:'souvenirs')+'#commande';
     }
     recap();
     var sid=new URLSearchParams(location.search).get('session_id');
