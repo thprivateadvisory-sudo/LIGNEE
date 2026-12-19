@@ -47,3 +47,6 @@ jobs:
           R=$(curl -s -X POST "$URL/session" -H "Origin: https://maison-lignee.fr" -H "Content-Type: application/json" \
             -d '{"p":"coussin","q":1,"taille":"petit","livraison":"relais","numero":"LS-VERIF","nom":"Vérification automatique"}')
           if echo "$R" | grep -q '"clientSecret"'; then echo "  OK : Stripe accepte la clé, le paiement intégré fonctionne."; else echo "  ÉCHEC : $R"; exit 1; fi
+          echo "Avis clients (liste publique) :"
+          A=$(curl -s "$URL/avis")
+          if echo "$A" | grep -q '"total"'; then echo "  OK : $(echo "$A" | grep -o '"total":[0-9]*' | head -1) avis publiés."; else echo "  ÉCHEC : $A"; exit 1; fi

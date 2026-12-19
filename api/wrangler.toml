@@ -5,3 +5,12 @@ compatibility_date = "2026-10-01"
 workers_dev = true
 account_id = "9ed1a01cb0cc27dcf9d6b107b7f97df5"
 preview_urls = false
+
+# Avis clients vérifiés (api/avis.js)
+[[kv_namespaces]]
+binding = "AVIS"
+id = "ea432a53b5b74e90a7ac8d7666e956f2"
+
+# Invitation quotidienne à donner son avis (8 h UTC, 9 h ou 10 h à Paris)
+[triggers]
+crons = ["7 8 * * *"]

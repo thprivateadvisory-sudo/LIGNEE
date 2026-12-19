@@ -5,10 +5,15 @@
    Après paiement : e-mail « Merci pour votre commande » au client (api/mail.js), déclenché par le
    webhook Stripe (/stripe) et, en secours, par la page merci.html. Jamais deux fois (clé d'idempotence).
 
+   Avis clients vérifiés (api/avis.js) : GET /avis (avis publiés), GET /avis/commande, POST /avis,
+   page privée /avis/gerer, et chaque jour (cron) l'invitation à donner son avis.
+
    Secrets attendus : STRIPE_SECRET_KEY, RESEND_API_KEY (jamais dans le code, voir .github/workflows/api.yml).
+   Stockage des avis : Cloudflare KV, liaison AVIS (wrangler.toml).
    Les prix sont fixés ICI, côté serveur : le navigateur ne peut pas les modifier. */
 
 import { commande, envoyer } from './mail.js';
+import * as avis from './avis.js';
 
 const SITE = 'https://maison-lignee.fr';
 const ORIGINES = [SITE, 'https://www.maison-lignee.fr'];
@@ -53,8 +58,112 @@ function entetes(origine) {
     'Content-Type': 'application/json; charset=utf-8'
   };
 }
-function reponse(corps, statut, origine) {
-  return new Response(JSON.stringify(corps), { status: statut, headers: entetes(origine) });
+function reponse(corps, statut, origine, cache) {
+  const h = entetes(origine);
+  h['Cache-Control'] = cache || 'no-store';
+  return new Response(JSON.stringify(corps), { status: statut, headers: h });
+}
+const origineAdmise = o => !o || ORIGINES.includes(o) || /^http:\/\/localhost(:\d+)?$/.test(o);
+function pageHtml(html, statut = 200) {
+  return new Response(html, { status: statut, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' } });
+}
+
+/* ---------- Avis clients ---------- */
+
+async function routeAvis(req, env, ctx, url, origine) {
+  if (!env.AVIS) return reponse({ erreur: 'Avis indisponibles' }, 503, origine);
+
+  // Avis publiés et moyennes (public, mis en cache 2 minutes).
+  if (url.pathname === '/avis' && req.method === 'GET') {
+    const s = (await env.AVIS.get('public', 'json')) || avis.synthese([]);
+    return reponse(s, 200, origine, 'public, max-age=120');
+  }
+
+  // Le lien personnel est-il valable ? Renvoie le souvenir commandé et le nom proposé.
+  if (url.pathname === '/avis/commande' && req.method === 'GET') {
+    const c = await avis.lireCommande(stripe, env, url.searchParams.get('c'));
+    const existant = await env.AVIS.get('avis:' + c.numero, 'json');
+    return reponse({
+      objet: c.objet, objetNom: c.objetNom, prenom: avis.nomAffiche(c.nom).split(' ')[0] || '', auteur: avis.nomAffiche(c.nom),
+      deja: !!(existant && existant.statut === 'publie'), avis: existant && existant.statut === 'publie' ? avis.versPublic(existant) : null
+    }, 200, origine);
+  }
+
+  // Dépôt d'un avis.
+  if (url.pathname === '/avis' && req.method === 'POST') {
+    if (!origineAdmise(origine)) return reponse({ erreur: 'Origine refusée' }, 403, origine);
+    const d = await req.json().catch(() => ({}));
+    const saisie = avis.verifierSaisie(d);
+    const c = await avis.lireCommande(stripe, env, d.c);
+    const cle = 'avis:' + c.numero;
+    const existant = await env.AVIS.get(cle, 'json');
+    if (existant && existant.statut === 'publie') return reponse({ erreur: 'Vous avez déjà donné votre avis pour cette commande. Merci !', deja: true }, 409, origine);
+    const a = {
+      ...saisie, ref: (existant && existant.ref) || crypto.randomUUID().slice(0, 8), numero: c.numero, session: c.session,
+      objet: c.objet, objetNom: c.objetNom, nom: c.nom, email: c.email, dateCommande: c.date, date: new Date().toISOString(),
+      statut: 'publie', motif: null, reponse: null, jeton: (existant && existant.jeton) || crypto.randomUUID().replace(/-/g, '')
+    };
+    await env.AVIS.put(cle, JSON.stringify(a));
+    await avis.republier(env);
+    const notif = avis.envoyerMail(env, avis.mailNouvelAvis(a), 'nouvel-avis-' + a.ref + '-' + a.date).catch(e => console.error('notification avis', e.message));
+    if (ctx && ctx.waitUntil) ctx.waitUntil(notif); else await notif;
+    return reponse({ ok: true, avis: avis.versPublic(a) }, 200, origine);
+  }
+
+  // Page privée de Lignée : répondre, masquer, republier.
+  if (url.pathname === '/avis/gerer') {
+    const champs = req.method === 'POST' ? Object.fromEntries(await req.formData()) : Object.fromEntries(url.searchParams);
+    const a = /^LS-[A-Za-z0-9-]{1,30}$/.test(champs.n || '') ? await env.AVIS.get('avis:' + champs.n, 'json') : null;
+    if (!a || !champs.t || champs.t !== a.jeton) return pageHtml('<!DOCTYPE html><meta charset="utf-8"><p style="font-family:sans-serif;padding:2rem">Lien invalide ou expiré.</p>', 404);
+    if (req.method !== 'POST') return pageHtml(avis.pageGestion(a));
+    let message = '';
+    if (champs.action === 'repondre') {
+      const t = String(champs.reponse || '').replace(/\r/g, '').trim().slice(0, 1500);
+      a.reponse = t ? { texte: t, date: new Date().toISOString() } : null;
+      message = t ? 'Réponse publiée sous l’avis.' : 'Réponse retirée.';
+    } else if (champs.action === 'masquer' && avis.MOTIFS[champs.motif]) {
+      a.statut = 'masque'; a.motif = champs.motif;
+      message = 'Avis masqué. Le client est prévenu du motif par e-mail.';
+      if (a.email && champs.motif !== 'auteur') await avis.envoyerMail(env, avis.mailAvisMasque(a), 'avis-masque-' + a.ref + '-' + a.date).catch(e => console.error('avis masqué', e.message));
+    } else if (champs.action === 'publier') {
+      a.statut = 'publie'; a.motif = null;
+      message = 'Avis de nouveau publié.';
+    }
+    await env.AVIS.put('avis:' + a.numero, JSON.stringify(a));
+    await avis.republier(env);
+    return pageHtml(avis.pageGestion(a, message + ' (visible sur le site d’ici deux minutes)'));
+  }
+  return null;
+}
+
+/* Chaque jour : invitation à donner son avis, DELAI_INVITATION_JOURS jours après le paiement.
+   Fenêtre de 3 jours pour rattraper un jour manqué ; la clé invitation:<numéro> empêche tout second envoi. */
+export async function inviter(env) {
+  if (!env.AVIS || !env.STRIPE_SECRET_KEY) return { envoyees: 0 };
+  const jour = 86400, maintenant = Math.floor(Date.now() / 1000);
+  const fin = maintenant - avis.DELAI_INVITATION_JOURS * jour, debut = fin - 3 * jour;
+  let envoyees = 0, apres = null;
+  for (let page = 0; page < 20; page++) {
+    const q = `checkout/sessions?limit=100&status=complete&created[gte]=${debut}&created[lt]=${fin}` + (apres ? '&starting_after=' + apres : '');
+    const r = await stripe(env, 'GET', q);
+    for (const s of r.data) {
+      const numero = String(s.client_reference_id || '');
+      if (!numero.startsWith('LS-') || !['paid', 'no_payment_required'].includes(s.payment_status)) continue;
+      const email = (s.customer_details && s.customer_details.email) || s.customer_email;
+      if (!email) continue;
+      if (await env.AVIS.get('invitation:' + numero) || await env.AVIS.get('avis:' + numero)) continue;
+      const objet = (s.metadata && s.metadata.objet) || '';
+      const c = { session: s.id, numero, objetNom: avis.NOMS[objet] || 'Souvenir', nom: (s.customer_details && s.customer_details.name) || '', email };
+      try {
+        await avis.envoyerMail(env, avis.mailInvitation(c), 'invitation-avis-' + s.id);
+        await env.AVIS.put('invitation:' + numero, new Date().toISOString());
+        envoyees++;
+      } catch (e) { console.error('invitation', numero, e.message); }
+    }
+    if (!r.has_more || !r.data.length) break;
+    apres = r.data[r.data.length - 1].id;
+  }
+  return { envoyees };
 }
 // Encodage des paramètres Stripe (objets et tableaux imbriqués).
 export function encoder(obj, prefixe, sortie = []) {
@@ -134,11 +243,18 @@ export async function confirmer(env, id) {
 }
 
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(inviter(env).then(r => console.log('invitations avis', r.envoyees)).catch(e => console.error('invitations avis', e.message)));
+  },
   async fetch(req, env, ctx) {
     const origine = req.headers.get('Origin') || '';
     const url = new URL(req.url);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: entetes(origine) });
     try {
+      if (url.pathname === '/avis' || url.pathname.startsWith('/avis/')) {
+        const r = await routeAvis(req, env, ctx, url, origine);
+        if (r) return r;
+      }
       if (url.pathname === '/session' && req.method === 'POST') {
         if (origine && !ORIGINES.includes(origine) && !/^http:\/\/localhost(:\d+)?$/.test(origine)) return reponse({ erreur: 'Origine refusée' }, 403, origine);
         const d = await req.json();
