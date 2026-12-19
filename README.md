@@ -146,3 +146,14 @@ Sur `doudou.html` et `coussin.html`, le client paie dans la page (carte, Apple P
   - Mise en route : 1) compte sur resend.com ; 2) Domains → Add domain → `maison-lignee.fr`, région Ireland (EU), puis copier chez le registraire les enregistrements DNS affichés (DKIM, SPF du sous-domaine `send`) et attendre « Verified » ; 3) API Keys → Create (permission « Sending access », domaine maison-lignee.fr) ; 4) GitHub → Settings → Secrets and variables → Actions → New secret `RESEND_API_KEY` ; 5) relancer l'Action « Serveur de paiement » (Actions → Run workflow).
   - Sans clé Resend, rien ne part (avertissement dans l'Action).
 - À tenir : e-mail sous 24 h ouvrées après le paiement (adresse d'envoi des vêtements et délai) ; remboursement intégral en cas d'annulation avant le début de la confection (CGV art. 7).
+
+## Avis clients vérifiés (décembre 2026)
+
+Seuls les clients dont la commande est payée peuvent laisser un avis. Les avis s'affichent sur chaque fiche produit (note près du prix + bloc « Ce qu'en disent les familles »), sur `souvenirs.html`, sur l'accueil et sur la page `avis.html` (tous les avis, filtres, tri, règles de publication). **Tant qu'aucun avis n'est publié, rien ne s'affiche** (sauf un court message sur `avis.html`). La note est aussi ajoutée aux données structurées Google des fiches produit (étoiles dans les résultats de recherche).
+
+- **Invitation automatique** : chaque jour à 8 h UTC, le serveur envoie un e-mail « Votre doudou vous plaît-il ? » aux clients payés il y a 30 jours (`DELAI_INVITATION_JOURS` dans `api/avis.js`). Une seule invitation par commande, sans relance. Le lien personnel est `https://maison-lignee.fr/avis?c=<id de session Stripe>` : on peut aussi l'envoyer à la main (l'id `cs_live_…` se trouve dans Stripe, paiement → Checkout Session).
+- **Publication immédiate**, sans tri des notes (obligation légale de transparence, art. L111-7-2 du Code de la consommation : les règles sont affichées sur `avis.html#regles`).
+- **Chaque nouvel avis arrive par e-mail sur contact@maison-lignee.fr**, avec un bouton « Répondre ou masquer » (lien privé, ne pas transférer) : réponse publique signée « La maison Lignée », ou retrait pour l'un des motifs affichés (injure, données d'un tiers, hors sujet, publicité, demande de l'auteur). **Une note basse n'est jamais un motif de retrait.** Le client est prévenu par e-mail du motif et peut publier un nouvel avis.
+- Fichiers : `api/avis.js` (serveur, e-mails, page de gestion), routes dans `api/worker.js`, `js/avis.js` (affichage et formulaire), `avis.html`.
+- Stockage : Cloudflare KV `lignee-avis` (liaison `AVIS` dans `api/wrangler.toml`). Les e-mails partent par Resend (même clé que la confirmation de commande).
+- Aucun avis ne doit être rédigé par Lignée ou par un proche, ni acheté ou récompensé : c'est une pratique commerciale trompeuse.
