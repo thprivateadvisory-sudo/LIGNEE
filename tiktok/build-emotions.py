@@ -1,6 +1,6 @@
 # Quatre vidéos TikTok émotionnelles (1080 x 1920, 30 i/s), même style que « L'armoire ».
 # Plans : dossier videos/ du site ou Pexels (licence libre, sans attribution), téléchargés à la volée.
-# Usage : python3 tiktok/build-emotions.py [noel|papi|ecriture|chemin]   (sans argument : les quatre)
+# Usage : python3 tiktok/build-emotions.py [noel|papi|ecriture|chemin|boite|mains|sourire|rienpresse]   (sans argument : toutes)
 import subprocess, os, sys, tempfile, pathlib
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
@@ -60,6 +60,51 @@ VIDEOS = {
    ('couture-machine', 1.0, 3.6, ["Une couturière coud", "à la main, en France.", "Vous recevez des photos."], 'n', .5),
    ('couture-gros-plan', 0.5, 3.6, ["Votre souvenir revient", "avec les tissus restants", "et une carte signée."], 'n', .5),
    (9603691, 14.0, 3.6, ["Et si quelque chose", "ne va pas,", "on le reprend sans frais."], 'n', .5),
+   ('aube-champs', 8.0, 4.4, None, 'end', .5),
+  ]),
+ 'boite': dict(
+  fin=['Ses trésors, gardés ensemble.'], question='Que mettriez-vous dedans ?',
+  plans=[
+   ('p545026', 0, 3.2, ["Ses lunettes", "sont encore sur le lit."], 'hook', .4),
+   (34343459, 1.0, 3.0, ["Sa montre.", "On n\u2019ose pas la ranger."], 'n', .5),
+   ('photos-boite', 1.0, 3.0, ["Ses lettres.", "Ses photos."], 'n', .5),
+   (8861613, 0.5, 3.6, ["On ne veut pas les jeter.", "On ne sait pas", "où les mettre."], 'n', .3),
+   ('bois-poncage', 2.0, 3.4, ["Une boîte en bois,", "gravée à son nom."], 'n', .5),
+   ('p1812526', 0, 3.8, ["Ce qu\u2019on n\u2019ose ni jeter", "ni ranger trouve", "enfin sa place."], 'n', .5),
+   ('bois-poncage', 10.0, 3.4, ["149 €. Fait main en France.", "La gravure est validée", "avec vous."], 'n', .5),
+   ('aube-champs', 8.0, 4.4, None, 'end', .5),
+  ]),
+ 'mains': dict(
+  fin=['Sa trace, portée près de vous.'], question='Enregistrez-la. Un jour, elle servira.',
+  plans=[
+   (6624500, 1.0, 3.2, ["Ses mains.", "On les a tenues", "toute une vie."], 'hook', .5),
+   (8164796, 1.0, 3.0, ["Pour traverser la rue.", "Pour dire au revoir."], 'n', .5),
+   (6283473, 3.0, 3.0, ["Et puis un jour,", "on ne peut plus."], 'n', .5),
+   ('p12375509', 0, 3.2, ["Mais une trace peut rester.", "Son empreinte."], 'n', .38),
+   ('brume-campagne', 0.5, 4.2, ["Pensez-y à temps :", "la pompe funèbre", "peut la relever", "avant la mise en bière."], 'n', .5),
+   ('p34483828', 0, 3.8, ["Gravée sur un pendentif,", "une bague ou un bracelet.", "129 €, fait main en France."], 'n', .5),
+   ('aube-champs', 8.0, 4.4, None, 'end', .5),
+  ]),
+ 'sourire': dict(
+  fin=['Son sourire, dans son tissu.'], question='Quelle photo choisiriez-vous ?',
+  plans=[
+   (8861613, 6.0, 3.0, ["Il y a une photo", "où elle rit."], 'hook', .5),
+   (9644274, 1.0, 3.0, ["Celle-là,", "on la regarde chaque jour."], 'n', .45),
+   (3917744, 3.0, 3.0, ["Et il y a", "sa robe préférée."], 'n', .38),
+   ('couture-gros-plan', 0.5, 3.8, ["Sa photo, entourée", "d\u2019un passe-partout", "recouvert de sa robe."], 'n', .5),
+   (8861607, 0.5, 3.4, ["Un cadre à poser", "là où vous le voyez", "chaque jour."], 'n', .35),
+   ('aube-champs', 2.0, 3.6, ["69 €. Fait main en France.", "Le tissu restant", "vous est rendu."], 'n', .5),
+   ('aube-champs', 8.0, 4.4, None, 'end', .5),
+  ]),
+ 'rienpresse': dict(
+  fin=['Le guide complet est gratuit,', 'en lien dans la bio.'], question='Partagez-la à quelqu\u2019un qui en a besoin.',
+  plans=[
+   ('p12945027', 0, 3.4, ["Vous n\u2019arrivez pas", "à vider son armoire ?", "C\u2019est normal."], 'hook', .5),
+   (6670422, 0.5, 3.4, ["Aucune règle n\u2019oblige", "à trier ses affaires", "dans un délai."], 'n', .5),
+   (7205601, 0.5, 3.8, ["Un logement à libérer ?", "Des cartons étiquetés suffisent.", "Le tri se fera plus tard."], 'n', .5),
+   (9603691, 2.0, 3.8, ["Le jour venu, trois piles :", "à garder, à donner,", "à recycler."], 'n', .55),
+   ('photos-mains', 0.5, 4.0, ["Demandez à chacun", "s\u2019il veut garder une pièce.", "C\u2019est souvent un vêtement", "inattendu qui compte."], 'n', .5),
+   ('couture-machine', 1.0, 3.4, ["Et quelques-uns peuvent", "devenir un doudou", "ou un coussin."], 'n', .5),
    ('aube-champs', 8.0, 4.4, None, 'end', .5),
   ]),
 }
