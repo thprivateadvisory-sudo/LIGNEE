@@ -42,7 +42,9 @@
   /* Ce qu'il se passe maintenant, selon l'étape. */
   function maintenant(s){
     var t='',a='';
-    if(s.etape==='payee'){
+    if(s.etape==='payee'&&s.etiquette){
+      t=etiquette(s);
+    }else if(s.etape==='payee'){
       if(s.adresseEnvoi&&s.adresseEnvoi.length){
         t='<h2>Envoyez-nous ses vêtements</h2><p>Quand vous êtes prêt, à cette adresse, en envoi suivi&nbsp;:</p><p class="sv-citation">'+s.adresseEnvoi.map(e).join('\n')+'</p><p class="sv-gris">'+e(s.emballage)+' Votre numéro&nbsp;: <b>'+e(s.numero)+'</b>.</p>';
       }else{
@@ -70,7 +72,55 @@
     return '<div class="sv-carte or"><p class="sv-sur">Maintenant</p>'+t+a+'</div>';
   }
 
+  /* Étiquette d'envoi prépayée (Mondial Relay) : formulaire, préparation, téléchargement, trajet du colis. */
+  var attente=0,minuteur=null;
+  function etiquette(s){
+    var x=s.etiquette,trouver='<a href="'+e(x.trouver)+'" target="_blank" rel="noopener">Trouver un point '+e(x.offre)+' près de chez moi</a>';
+    if(x.possible){
+      var v=x.saisie||{},champ=function(n,l,val,o){o=o||'';return '<label class="sv-champ"><span>'+l+'</span><input name="'+n+'" value="'+e(val)+'" '+o+'></label>';};
+      return '<h2 id="etiquette">Envoyez-nous ses vêtements, c’est offert</h2>'+
+        '<p>Quand vous êtes prêt, créez votre étiquette prépayée. Vous l’imprimez, la collez sur le colis et le déposez dans <b>n’importe quel point '+e(x.offre)+'</b> près de chez vous.</p>'+
+        '<form class="sv-form" data-form="etiquette" novalidate>'+
+        '<div class="sv-ligne">'+champ('prenom','Prénom',v.prenom,'autocomplete="given-name" required')+champ('nom','Nom',v.nom,'autocomplete="family-name" required')+'</div>'+
+        champ('telephone','Téléphone portable',v.telephone,'type="tel" autocomplete="tel" required inputmode="tel"')+
+        champ('rue','Adresse',v.rue,'autocomplete="address-line1" required')+
+        champ('complement','Complément (facultatif)','','autocomplete="address-line2"')+
+        '<div class="sv-ligne">'+champ('cp','Code postal',v.cp,'autocomplete="postal-code" inputmode="numeric" maxlength="5" required')+champ('ville','Ville',v.ville,'autocomplete="address-level2" required')+'</div>'+
+        '<fieldset class="sv-poids"><legend>Poids approximatif du colis</legend>'+x.poids.map(function(p){return '<label><input type="radio" name="poids" value="'+e(p.valeur)+'"'+(p.valeur==='2'?' checked':'')+'> '+e(p.libelle)+'</label>';}).join('')+'</fieldset>'+
+        '<p class="sv-gris">Votre adresse et votre téléphone figurent sur l’étiquette comme expéditeur&nbsp;: ils servent seulement au transporteur. Envoi depuis la France métropolitaine.</p>'+
+        '<p class="sv-erreur" data-zone="erreur-etiquette" hidden></p>'+
+        '<div class="sv-actions"><button class="btn" type="submit">Créer mon étiquette prépayée</button></div></form>'+
+        '<p class="sv-gris">'+e(s.emballage)+'</p>';
+    }
+    if(x.statut==='attente'){
+      return '<h2 id="etiquette">Votre étiquette se prépare</h2><p>Encore quelques instants&nbsp;: elle s’affiche ici et vous arrive par e-mail.</p>';
+    }
+    if(x.arrivee){
+      return '<h2 id="etiquette">Votre colis est arrivé</h2><p>Il est à notre point de réception depuis le '+e(date(x.arrivee))+'. Nous allons le chercher et vous envoyons une photo des vêtements dès qu’ils sont à l’atelier.</p>';
+    }
+    var colis=x.colis&&x.colis.etat?'<p class="sv-info"><b>'+e(x.colis.etat)+'</b>'+(x.colis.numero?' · suivi '+e(x.colis.numero):'')+(x.colis.lien?' · <a href="'+e(x.colis.lien)+'" target="_blank" rel="noopener">suivre le colis</a>':'')+'</p>':'';
+    return '<h2 id="etiquette">Votre étiquette prépayée est prête</h2>'+colis+
+      '<ol class="sv-etapes"><li><b>Préparez le colis.</b> '+e(s.emballage)+'</li><li><b>Imprimez et collez l’étiquette</b> bien à plat sur le dessus, sans scotch sur le code-barres.</li><li><b>Déposez-le dans un point '+e(x.offre)+'</b>, n’importe lequel. Gardez le reçu de dépôt.</li></ol>'+
+      '<div class="sv-actions"><a class="btn" href="'+e(x.pdf)+'" target="_blank" rel="noopener">Télécharger mon étiquette (PDF)</a></div>'+
+      '<p class="sv-gris">'+trouver+'. Elle vous a aussi été envoyée par e-mail. Pas d’imprimante&nbsp;? Écrivez-nous à '+CONTACT+', nous trouvons une solution.</p>';
+  }
+  function envoyerEtiquette(f,s){
+    var b=f.querySelector('button[type=submit]'),err=f.querySelector('[data-zone=erreur-etiquette]'),o={c:c};
+    [].forEach.call(f.querySelectorAll('input'),function(i){if(i.type==='radio'){if(i.checked)o[i.name]=i.value;}else o[i.name]=i.value.trim();});
+    var manque=['prenom','nom','telephone','rue','cp','ville'].filter(function(k){return !o[k];});
+    if(manque.length){err.hidden=false;err.textContent='Merci de remplir tous les champs (sauf le complément).';f.querySelector('[name='+manque[0]+']').focus();return;}
+    if(!/^\d{5}$/.test(o.cp)){err.hidden=false;err.textContent='Le code postal doit compter 5 chiffres.';f.querySelector('[name=cp]').focus();return;}
+    err.hidden=true;b.disabled=true;b.textContent='Création de votre étiquette…';
+    fetch(API+'/suivi/etiquette',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)})
+      .then(function(r){return r.json().then(function(j){if(!r.ok&&!j.suivi)throw new Error(j.erreur||'');return j;});})
+      .then(function(j){afficher(j.suivi,j.ok?'Votre étiquette prépayée est créée. Vous la recevez aussi par e-mail.':j.erreur);var p=d.getElementById('etiquette');if(p)p.scrollIntoView({behavior:'smooth',block:'start'});})
+      .catch(function(er){b.disabled=false;b.textContent='Créer mon étiquette prépayée';err.hidden=false;err.textContent=er.message||'La création n’a pas abouti. Réessayez dans un instant, ou écrivez-nous à contact@maison-lignee.fr.';});
+  }
+
   function afficher(s,message){
+    clearTimeout(minuteur);
+    // Étiquette en préparation : la page redemande toutes les 4 secondes, pendant 2 minutes au plus.
+    if(s.etiquette&&s.etiquette.statut==='attente'&&attente<30){attente++;minuteur=setTimeout(function(){fetch(API+'/suivi?c='+encodeURIComponent(c)).then(function(r){return r.json();}).then(function(j){if(j&&j.numero)afficher(j);}).catch(function(){});},4000);}
     var idx=s.etapes.map(function(x){return x.cle;}).indexOf(s.etape);
     var h=d.querySelector('.heros-texte h1');
     if(h&&s.prenom)h.innerHTML=e(s.prenom)+', votre souvenir <em>pas à pas.</em>';
@@ -90,6 +140,7 @@
         '<div data-zone="annuler" hidden style="display:grid;gap:.7rem"><p>Voulez-vous vraiment annuler&nbsp;? Le remboursement de '+eur(s.total)+' est lancé tout de suite'+(s.etape!=='payee'?', et ses vêtements vous sont renvoyés à nos frais':'')+'.</p><label for="sv-pourquoi" class="sv-gris">Un mot pour nous (facultatif)</label><textarea id="sv-pourquoi" maxlength="1000"></textarea><div class="sv-actions"><button class="btn" type="button" data-a="annuler" style="background:#9B3B2E;border-color:#9B3B2E">Oui, annuler et être remboursé</button><button class="btn sec" type="button" data-a="fermer-annuler">Non, je garde ma commande</button></div></div></div>':'')+
       '<p class="note">Une question&nbsp;? Écrivez-nous à '+CONTACT+' en indiquant votre numéro '+e(s.numero)+', ou <a href="contact#formulaire">demandez à être rappelé</a>. Gardez cette page&nbsp;: son lien vous est personnel.</p>';
 
+    var fe=z.querySelector('form[data-form=etiquette]');if(fe)fe.addEventListener('submit',function(ev){ev.preventDefault();envoyerEtiquette(fe,s);});
     [].forEach.call(z.querySelectorAll('[data-a]'),function(b){b.addEventListener('click',function(){
       var a=b.getAttribute('data-a'),zone=function(n){return z.querySelector('[data-zone='+n+']');};
       if(a==='ouvrir-modifier'){zone('modifier').hidden=false;z.querySelector('#sv-message').focus();}
@@ -99,6 +150,7 @@
       else if(a==='annuler'){action('annuler',(z.querySelector('#sv-pourquoi')||{}).value,b);}
       else action(a,'',b);
     });});
+    if(location.hash==='#etiquette'&&!message){var q=d.getElementById('etiquette');if(q)setTimeout(function(){q.scrollIntoView({behavior:'smooth'});},300);}
     if(location.hash==='#proposition'&&s.proposition){var p=d.getElementById('proposition');if(p)setTimeout(function(){p.scrollIntoView({behavior:'smooth'});},300);}
   }
 

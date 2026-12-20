@@ -19,6 +19,7 @@
 import { commande, envoyer } from './mail.js';
 import * as avis from './avis.js';
 import * as commandes from './commandes.js';
+import { configuree as etiquetteConfiguree } from './etiquette.js';
 
 const SITE = 'https://maison-lignee.fr';
 const ORIGINES = [SITE, 'https://www.maison-lignee.fr'];
@@ -322,6 +323,7 @@ export async function confirmer(env, id) {
   }
   if (!env.RESEND_API_KEY) return 'RESEND_API_KEY absente';
   const c = commande(s);
+  c.etiquette = etiquetteConfiguree(env);
   if (!c.email) return 'sans e-mail';
   // Sans facture (retard ou erreur Stripe), l'e-mail part quand même.
   c.facture = await facture(env, s).catch(e => { console.error('facture', s.id, e.message); return {}; });
@@ -330,8 +332,11 @@ export async function confirmer(env, id) {
 }
 
 export default {
+  // Chaque heure : étiquettes prépayées et colis en route ; à 8 h UTC, invitations à donner son avis.
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(inviter(env).then(r => console.log('invitations avis', r.envoyees)).catch(e => console.error('invitations avis', e.message)));
+    ctx.waitUntil(commandes.tacheHoraire(env).then(n => n && console.log('colis relevés', n)).catch(e => console.error('colis', e.message)));
+    if (new Date(event.scheduledTime || Date.now()).getUTCHours() === 8)
+      ctx.waitUntil(inviter(env).then(r => console.log('invitations avis', r.envoyees)).catch(e => console.error('invitations avis', e.message)));
   },
   async fetch(req, env, ctx) {
     const origine = req.headers.get('Origin') || '';

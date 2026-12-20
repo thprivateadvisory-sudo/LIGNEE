@@ -191,3 +191,23 @@ Chaque commande payée est enregistrée automatiquement (webhook Stripe) et suit
 Invitation à donner son avis : pour une commande suivie, elle part 4 jours après la réception confirmée (ou 10 jours après l'expédition), et non plus 30 jours après le paiement.
 
 Fichiers : `api/commandes.js` (données, e-mails, atelier), routes dans `api/worker.js`, `suivi.html` et `js/suivi.js`. Stockage : même espace Cloudflare KV que les avis (clés `cmd:`, `photo:`). Aucun nouveau secret.
+
+## Étiquette d'envoi prépayée (Boxtal, Mondial Relay)
+
+La famille n'a plus d'adresse à attendre ni d'envoi à payer. Sur sa page de suivi, quand elle est prête, elle confirme son adresse et son portable (obligatoires pour le transporteur) et choisit le poids du colis (1, 2 ou 5 kg). L'étiquette est commandée chez Boxtal en **Mondial Relay, de point relais à point relais** (offre `MONR-CpourToi`). Elle s'affiche sur la page, part par e-mail en PDF joint, et la famille dépose le colis dans **n'importe quel point Mondial Relay**.
+
+- **Point de réception** : consigne Mondial Relay du Lidl, 2 rue Hélène Boucher, 54300 Moncel-lès-Lunéville (`RECEPTION_POINT` dans `api/etiquette.js`). Son code Boxtal est cherché automatiquement puis gardé 30 jours. Pour changer de point, modifier `RECEPTION_POINT` (ou y mettre directement `code`).
+- **Suivi du colis** relevé chaque heure : la famille voit « Colis déposé », « En chemin vers l'atelier »… et **l'atelier reçoit l'e-mail « Colis arrivé au point de réception »** dès qu'il est à retirer (code de retrait envoyé par SMS par Mondial Relay au téléphone de réception). Une fois retiré, cliquer sur « Vêtements reçus » avec une photo, comme avant.
+- **Seules les étiquettes demandées sont payées** (prélèvement sur le compte Boxtal). Dans l'atelier, « Annuler l'étiquette » la fait rembourser par Boxtal tant que le colis n'est pas déposé et permet à la famille d'en créer une autre. Boxtal annule d'elle-même une étiquette inutilisée après 30 jours.
+- Si Boxtal refuse une étiquette (adresse, téléphone), la famille voit un message clair et l'atelier reçoit un e-mail avec la raison.
+
+**Mise en route** :
+1. Compte pro sur boxtal.com, moyen de paiement enregistré.
+2. Boxtal → espace développeur → créer une application **API v3** → noter la clé d'accès et la clé secrète.
+3. GitHub → Settings → Secrets and variables → Actions, créer : `BOXTAL_ACCESS_KEY`, `BOXTAL_SECRET_KEY`, `RECEPTION_PRENOM`, `RECEPTION_NOM` (la personne qui retire les colis, pièce d'identité au nom), `RECEPTION_TELEPHONE` (son portable). Ces données restent secrètes, hors du code public.
+4. Actions → « Serveur de paiement » → Run workflow.
+5. Atelier → bouton **« Tester Boxtal »** : il doit afficher le point Lidl trouvé et la catégorie « vêtements ». Puis faire une vraie commande test et créer l'étiquette.
+
+Tant qu'un de ces secrets manque, rien ne change : la page de suivi et l'e-mail de confirmation gardent « nous vous écrivons sous 24 h avec l'adresse ». Option test : secret `BOXTAL_SANDBOX` = `1` avec les clés d'un compte de test Boxtal (non poussé par l'Action : à ajouter avec `wrangler secret put`).
+
+Fichiers : `api/etiquette.js` (Boxtal), intégration dans `api/commandes.js`, formulaire dans `js/suivi.js`. La tâche planifiée du Worker tourne désormais toutes les heures (`wrangler.toml`), les invitations à donner son avis restant à 8 h UTC.

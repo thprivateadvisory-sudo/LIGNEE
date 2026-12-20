@@ -11,6 +11,6 @@ preview_urls = false
 binding = "AVIS"
 id = "ea432a53b5b74e90a7ac8d7666e956f2"
 
-# Invitation quotidienne à donner son avis (8 h UTC, 9 h ou 10 h à Paris)
+# Chaque heure : étiquettes prépayées et suivi des colis ; à 8 h UTC (9 h ou 10 h à Paris) : invitations à donner son avis
 [triggers]
-crons = ["7 8 * * *"]
+crons = ["7 * * * *"]
