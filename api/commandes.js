@@ -535,72 +535,139 @@ async function connecte(req, env) {
 /* ---------- Atelier : pages ---------- */
 
 const STYLE = `
-:root{--nuit:#1B2A41;--or:#B89B5E;--or-t:#7D6431;--ivoire:#F5F1E8;--blanc:#FBF9F4;--ligne:#D9D0BE;--ardoise:#5B6472;--vert:#2F6B3F;--rouge:#9B3B2E}
-*{box-sizing:border-box}
-body{margin:0;background:var(--ivoire);color:var(--nuit);font:15px/1.55 Inter,'Helvetica Neue',Helvetica,Arial,sans-serif}
+@font-face{font-family:'Cormorant Garamond';font-style:normal;font-weight:300 600;font-display:swap;src:url(${SITE}/polices/cormorant-garamond.woff2) format('woff2')}
+@font-face{font-family:'Inter';font-style:normal;font-weight:300 500;font-display:swap;src:url(${SITE}/polices/inter.woff2) format('woff2')}
+:root{--nuit:#1B2A41;--or:#B89B5E;--or-t:#7D6431;--ivoire:#F5F1E8;--blanc:#FBF9F4;--pierre:#ECE6DA;--ligne:#D9D0BE;--ardoise:#5B6472;--vert:#2F6B3F;--rouge:#9B3B2E;--serif:'Cormorant Garamond',Garamond,Georgia,serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--ivoire);color:var(--nuit);font:15px/1.5 Inter,-apple-system,'Helvetica Neue',Helvetica,Arial,sans-serif;overflow-wrap:break-word}
 a{color:var(--nuit)}
-header{background:var(--nuit);color:var(--ivoire);padding:14px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+button,a,summary,label{touch-action:manipulation}
+header{position:sticky;top:0;z-index:5;background:var(--nuit);color:var(--ivoire);padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top));display:flex;align-items:center;gap:10px}
 header a{color:var(--ivoire);text-decoration:none}
-header .marque{font:500 22px/1 'Cormorant Garamond',Garamond,Georgia,serif;letter-spacing:.12em}
-header .qui{margin-left:auto;font-size:13px;opacity:.8}
-main{max-width:980px;margin:0 auto;padding:22px 16px 70px;display:grid;gap:18px}
-h1{font:500 30px/1.15 'Cormorant Garamond',Garamond,Georgia,serif;margin:0}
-h2{font:500 22px/1.2 'Cormorant Garamond',Garamond,Georgia,serif;margin:0 0 4px}
-.carte{background:var(--blanc);border:1px solid var(--ligne);border-radius:8px;padding:18px;display:grid;gap:10px}
+header .marque{display:inline-flex;align-items:center;gap:10px;font:600 20px/1 var(--serif);letter-spacing:.22em}
+header .marque img{width:30px;height:auto;display:block}
+header .sous{font-size:13px;opacity:.75;border-left:1px solid rgba(245,241,232,.3);padding-left:10px}
+header .qui{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:13px;min-width:0}
+header .qui span{opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .qui button{background:transparent;border:1px solid rgba(245,241,232,.5);color:var(--ivoire);font-size:13px;font-weight:500;padding:6px 12px;min-height:0;width:auto}
+@media(max-width:640px){header .qui span{display:none}}
+main{max-width:1000px;margin:0 auto;padding:20px 16px calc(60px + env(safe-area-inset-bottom));display:grid;gap:16px}
+main>*{min-width:0}
+h1{font:500 30px/1.1 var(--serif);margin:0}
+h2{font:500 21px/1.2 var(--serif);margin:0}
+.carte{background:var(--blanc);border:1px solid var(--ligne);border-radius:10px;padding:18px;display:grid;gap:12px;min-width:0}
 .carte.or{border-top:3px solid var(--or)}
 .m{color:var(--ardoise);font-size:13px}
-.onglets{display:flex;gap:6px;flex-wrap:wrap}
-.onglets a{padding:7px 12px;border:1px solid var(--ligne);border-radius:999px;text-decoration:none;font-size:13px;background:var(--blanc)}
-.onglets a.actif{background:var(--nuit);color:var(--ivoire);border-color:var(--nuit)}
-.onglets b{font-weight:600;margin-left:4px}
-table.liste{width:100%;border-collapse:collapse;background:var(--blanc);border:1px solid var(--ligne);border-radius:8px;overflow:hidden}
-.liste th,.liste td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--ligne);vertical-align:top}
-.liste th{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--or-t);font-weight:500}
-.liste tr:last-child td{border-bottom:0}
-.liste a.lien{font-weight:600;text-decoration:none}
-.badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;background:var(--ivoire);border:1px solid var(--ligne);white-space:nowrap}
+.msg,.err{padding:12px 14px;border-radius:8px;margin:0}
+.msg{background:#E7EFE5;border-left:3px solid var(--vert)}
+.err{background:#F7E6E2;border-left:3px solid var(--rouge)}
+.badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;line-height:1.4;background:var(--ivoire);border:1px solid var(--ligne);white-space:nowrap;font-weight:500}
 .badge.alerte{background:#F7E6E2;border-color:#E2B9AF;color:var(--rouge)}
 .badge.ok{background:#E7EFE5;border-color:#BBD2B7;color:var(--vert)}
-.msg{background:#E7EFE5;border-left:3px solid var(--vert);padding:10px 14px;border-radius:4px}
-.err{background:#F7E6E2;border-left:3px solid var(--rouge);padding:10px 14px;border-radius:4px}
-form{display:grid;gap:10px;margin:0}
-label{display:grid;gap:4px;font-size:14px}
-input[type=text],input[type=email],textarea,select{font:inherit;width:100%;border:1px solid #CFC5B1;border-radius:6px;padding:10px;background:var(--ivoire);color:var(--nuit)}
-textarea{min-height:110px}
-.case{display:flex;gap:8px;align-items:flex-start}
-button,.bouton{font:inherit;font-weight:600;border-radius:999px;padding:11px 22px;border:1px solid var(--nuit);background:var(--nuit);color:var(--ivoire);cursor:pointer;justify-self:start;text-decoration:none;display:inline-block}
+.badge.nuit{background:var(--nuit);border-color:var(--nuit);color:var(--ivoire)}
+/* Formulaires : 16 px pour que l'iPhone ne zoome pas en tapant */
+form{display:grid;gap:12px;margin:0}
+label{display:grid;gap:6px;font-size:14px;font-weight:500}
+input[type=text],input[type=email],input[type=file],textarea,select{font:inherit;font-size:16px;font-weight:400;width:100%;max-width:100%;border:1px solid #CFC5B1;border-radius:8px;padding:11px 12px;background:var(--ivoire);color:var(--nuit)}
+input[type=file]{padding:9px;background:var(--blanc)}
+textarea{min-height:110px;resize:vertical}
+input:focus,textarea:focus,select:focus{outline:2px solid var(--or);outline-offset:1px;border-color:var(--or)}
+.case{display:flex;gap:10px;align-items:flex-start;font-weight:400}
+.case input{width:20px;height:20px;margin:1px 0 0;flex:none;accent-color:var(--nuit)}
+button,.bouton{font:inherit;font-weight:600;font-size:15px;border-radius:999px;min-height:46px;padding:11px 22px;border:1px solid var(--nuit);background:var(--nuit);color:var(--ivoire);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;text-align:center;justify-self:start}
+button:active,.bouton:active{transform:scale(.98)}
+button:disabled{opacity:.6}
 button.sec,.bouton.sec{background:transparent;color:var(--nuit)}
 button.danger{background:var(--rouge);border-color:var(--rouge)}
-.grille{display:grid;gap:18px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-@media(max-width:760px){.grille{grid-template-columns:1fr}.liste .cache-mobile{display:none}}
-.frise{display:flex;gap:4px;flex-wrap:wrap}
-.frise span{flex:1 1 0;min-width:90px;padding:8px 6px;text-align:center;font-size:12px;border-radius:6px;background:var(--ivoire);border:1px solid var(--ligne);color:var(--ardoise)}
-.frise span.fait{background:#EFE7D6;color:var(--nuit)}
+@media(max-width:640px){.carte button,.carte .bouton{width:100%;justify-self:stretch}}
+.boutons{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:640px){.boutons{display:grid}}
+details.carte>summary{cursor:pointer;font-weight:600;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px}
+details.carte>summary::-webkit-details-marker{display:none}
+details.carte>summary::after{content:"+";font-size:22px;line-height:1;color:var(--or-t)}
+details.carte[open]>summary::after{content:"–"}
+/* Liste : une carte par commande */
+.entete-liste{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.onglets{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin:0 -16px;padding:2px 16px;scroll-snap-type:x proximity}
+.onglets::-webkit-scrollbar{display:none}
+.onglets a{flex:none;scroll-snap-align:start;padding:9px 14px;border:1px solid var(--ligne);border-radius:999px;text-decoration:none;font-size:14px;background:var(--blanc);white-space:nowrap}
+.onglets a.actif{background:var(--nuit);color:var(--ivoire);border-color:var(--nuit)}
+.onglets b{font-weight:600;margin-left:6px;opacity:.8}
+.cmds{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.cmd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;background:var(--blanc);border:1px solid var(--ligne);border-radius:10px;padding:14px 16px;text-decoration:none;color:var(--nuit);transition:border-color .15s,box-shadow .15s}
+.cmd:hover{border-color:var(--or);box-shadow:0 2px 10px rgba(27,42,65,.06)}
+.cmd:active{background:#F3EEE4}
+.cmd.alerte{border-left:3px solid var(--rouge)}
+.cmd .num{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.01em}
+.cmd .quoi{grid-column:1/-1;font:500 19px/1.2 var(--serif)}
+.cmd .qui2{grid-column:1/-1;color:var(--ardoise);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmd .quand{grid-column:1/-1;font-size:13px;color:var(--ardoise);display:flex;gap:6px;flex-wrap:wrap}
+.cmd .quand .rouge{color:var(--rouge);font-weight:600}
+.vide{text-align:center;padding:32px 18px}
+.outils{display:grid;gap:12px}
+.outil{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.outil p{margin:0;flex:1 1 220px}
+@media(max-width:640px){.outil{display:grid}}
+/* Fiche */
+.retour{display:inline-flex;align-items:center;gap:6px;text-decoration:none;font-size:14px;font-weight:500;padding:6px 0}
+.titre-fiche{display:grid;gap:8px}
+.titre-fiche h1{font-size:28px}
+.titre-fiche .num{font-size:13px;color:var(--ardoise);letter-spacing:.04em}
+@media(max-width:640px){.titre-fiche h1{font-size:25px}}
+.frise{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+.frise span{padding:9px 4px;text-align:center;font-size:12px;border-radius:6px;background:var(--blanc);border:1px solid var(--ligne);color:var(--ardoise);line-height:1.25}
+.frise span.fait{background:var(--pierre);color:var(--nuit)}
 .frise span.ici{background:var(--nuit);color:var(--ivoire);border-color:var(--nuit);font-weight:600}
-.journal{display:grid;gap:12px;margin:0;padding:0;list-style:none}
-.journal li{border-left:2px solid var(--ligne);padding:2px 0 2px 12px}
+.frise-mobile{display:none}
+@media(max-width:640px){.frise{display:none}.frise-mobile{display:grid;gap:8px}
+.frise-mobile .barre{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}.frise-mobile .barre i{height:6px;border-radius:3px;background:var(--ligne)}
+.frise-mobile .barre i.fait{background:var(--or)}.frise-mobile .barre i.ici{background:var(--nuit)}}
+.grille{display:grid;gap:16px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+.colonne{display:grid;gap:16px;min-width:0}
+@media(max-width:760px){.grille{grid-template-columns:minmax(0,1fr)}.colonne.actions{order:-1}}
+dl{display:grid;grid-template-columns:minmax(90px,32%) minmax(0,1fr);gap:8px 14px;margin:0}
+dt{color:var(--ardoise);font-size:13px;padding-top:1px}
+dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.journal{display:grid;gap:14px;margin:0;padding:0;list-style:none}
+.journal li{border-left:2px solid var(--ligne);padding:2px 0 2px 12px;display:grid;gap:4px;min-width:0}
 .journal li.client{border-color:var(--or)}
-.journal li.note{border-color:var(--ardoise);background:#EEF0F2;padding:8px 12px;border-radius:0 6px 6px 0}
-.photos{display:flex;gap:8px;flex-wrap:wrap}
-.photos img{width:130px;height:130px;object-fit:cover;border-radius:6px;border:1px solid var(--ligne)}
-dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0}
-dt{color:var(--ardoise);font-size:13px}dd{margin:0}
-details>summary{cursor:pointer;font-weight:600}
-.apercu{display:flex;gap:6px;flex-wrap:wrap}.apercu img{width:70px;height:70px;object-fit:cover;border-radius:4px}
+.journal li.note{border-color:var(--ardoise);background:#EEF0F2;padding:8px 12px;border-radius:0 8px 8px 0}
+.photos,.apercu{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px}
+.photos a{display:block;aspect-ratio:1;overflow:hidden;border-radius:8px;border:1px solid var(--ligne)}
+.photos img,.apercu img{width:100%;height:100%;aspect-ratio:1;object-fit:cover;display:block;border-radius:8px}
+.photo-champ{display:grid;gap:8px}
+.ajout-photo{position:relative;overflow:hidden;font-weight:600;gap:8px}
+.ajout-photo::before{content:"";width:18px;height:18px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Cpath d='M4 8h3l2-3h6l2 3h3v11H4z'/%3E%3Ccircle cx='12' cy='13' r='3.5'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Cpath d='M4 8h3l2-3h6l2 3h3v11H4z'/%3E%3Ccircle cx='12' cy='13' r='3.5'/%3E%3C/svg%3E") center/contain no-repeat}
+.ajout-photo input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.ajout-photo:focus-within{outline:2px solid var(--or);outline-offset:2px}
+@media(max-width:640px){.ajout-photo{width:100%}}
+details.carte:not([open]){gap:0}
+.connexion-logo{text-align:center;padding:18px 0 4px}
+.connexion-logo img{width:190px;height:auto}
+.connexion-logo p{margin:8px 0 0;font-size:12px;letter-spacing:.32em;text-transform:uppercase;color:var(--or-t)}
+main:has(.connexion-logo){max-width:480px;justify-items:stretch}
+.liens{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:14px}
 `;
 function page(titrePage, corps, qui) {
-  return `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+  return `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#1B2A41">
+<link rel="icon" type="image/png" sizes="32x32" href="${SITE}/images/favicon-32.png"><link rel="apple-touch-icon" href="${SITE}/images/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Atelier Lignée"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>${echap(titrePage)} · Atelier Lignée</title><style>${STYLE}</style></head><body>
-<header><a class="marque" href="/atelier">LIGNÉE</a><span>Atelier</span>${qui ? `<span class="qui">${echap(qui)} · <form method="post" action="/atelier/sortir" style="display:inline"><button class="sec" style="padding:2px 10px;color:var(--ivoire);border-color:var(--ivoire);font-size:12px">Se déconnecter</button></form></span>` : ''}</header>
-<main>${corps}</main></body></html>`;
+<header><a class="marque" href="/atelier" aria-label="Lignée, atelier"><img src="${SITE}/images/monogramme-entete.png" width="96" height="89" alt="">LIGNÉE</a><span class="sous">Atelier</span>${qui ? `<div class="qui"><span>${echap(qui)}</span><form method="post" action="/atelier/sortir"><button>Sortir</button></form></div>` : ''}</header>
+<main>${corps}</main>
+<script>
+/* Un bouton envoyé une fois : pas de double clic, et l'on voit que ça travaille. */
+document.querySelectorAll('form').forEach(function(f){f.addEventListener('submit',function(){var b=f.querySelector('button:not([type=button])');if(b&&!b.disabled){setTimeout(function(){b.disabled=true;b.textContent='Un instant…';},0);}});});
+</script></body></html>`;
 }
 
 function pageConnexion(message, erreur) {
-  return page('Connexion', `<h1>Atelier Lignée</h1>
+  return page('Connexion', `<div class="connexion-logo"><img src="${SITE}/images/logo-lignee.png" width="900" height="569" alt="Lignée"><p>Atelier</p></div>
 ${message ? `<p class="${erreur ? 'err' : 'msg'}">${echap(message)}</p>` : ''}
-<form method="post" action="/atelier/connexion" class="carte or" style="max-width:460px">
+<form method="post" action="/atelier/connexion" class="carte or" style="max-width:460px;width:100%">
 <p style="margin:0">Saisissez votre adresse : si elle est autorisée, vous recevez un lien de connexion, valable 15 minutes.</p>
-<label>Adresse e-mail<input type="email" name="email" required autocomplete="email" autofocus></label>
+<label>Adresse e-mail<input type="email" name="email" required autocomplete="email" inputmode="email" autocapitalize="off"></label>
 <button>Recevoir mon lien</button>
 </form>`);
 }
@@ -615,18 +682,25 @@ export function pageListe(liste, onglet, qui, message, config = { active: false,
   // En cours : les plus anciennes dans leur étape d'abord ; sinon les plus récentes d'abord.
   filtre.sort((a, b) => onglet === 'encours' ? String(a.m || a.d).localeCompare(String(b.m || b.d)) : String(b.d).localeCompare(String(a.d)));
   const alertes = liste.filter(r => enAlerte(r)).length;
-  const lignes = filtre.map(r => `<tr>
-<td><a class="lien" href="/atelier/commande?c=${encodeURIComponent(r.session)}">${echap(r.n)}</a><div class="m">${echap(dateFr(r.d))}</div></td>
-<td>${echap(NOMS[r.o] || 'Souvenir')}${r.q > 1 ? ' × ' + r.q : ''}<div class="m">${echap(r.nom)}</div></td>
-<td><span class="badge${enAlerte(r) ? ' alerte' : r.e === 'livree' ? ' ok' : ''}">${echap((ETAPES[r.e] || {}).atelier || r.e)}</span><div class="m">depuis ${jours(r.m || r.d)} j${enAlerte(r) ? ' · à surveiller' : ''}</div></td>
-<td class="cache-mobile">${euros(r.t)}</td></tr>`).join('');
-  return page('Commandes', `<div style="display:flex;gap:12px;align-items:end;flex-wrap:wrap"><h1>Commandes</h1>${alertes ? `<span class="badge alerte">${alertes} à surveiller</span>` : ''}
-<form method="post" action="/atelier/synchro" style="margin-left:auto"><button class="sec" title="Ajoute les commandes payées des 90 derniers jours qui ne sont pas encore dans l'atelier (aucun e-mail envoyé)">Récupérer les commandes Stripe</button></form></div>
+  const cartes = filtre.map(r => {
+    const al = enAlerte(r), j = jours(r.m || r.d);
+    return `<li><a class="cmd${al ? ' alerte' : ''}" href="/atelier/commande?c=${encodeURIComponent(r.session)}">
+<span class="num">${echap(r.n)}</span><span class="badge${al ? ' alerte' : r.e === 'livree' ? ' ok' : r.e === 'annulee' ? '' : ' nuit'}">${echap((ETAPES[r.e] || {}).atelier || r.e)}</span>
+<span class="quoi">${echap(NOMS[r.o] || 'Souvenir')}${r.q > 1 ? ' × ' + r.q : ''} <span class="m" style="font-family:inherit">· ${euros(r.t)}</span></span>
+<span class="qui2">${echap(r.nom || '—')}</span>
+<span class="quand"><span>${echap(new Date(r.d).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short' }))}</span><span>·</span><span class="${al ? 'rouge' : ''}">${j === 0 ? 'aujourd’hui dans cette étape' : `depuis ${j} jour${j > 1 ? 's' : ''}`}${al ? ' · à surveiller' : ''}</span></span>
+</a></li>`;
+  }).join('');
+  const titreVide = onglet === 'encours' ? 'Aucune commande en cours.' : 'Aucune commande ici.';
+  return page('Commandes', `<div class="entete-liste"><h1>Commandes</h1>${alertes ? `<span class="badge alerte">${alertes} à surveiller</span>` : ''}</div>
 ${message ? `<p class="msg">${echap(message)}</p>` : ''}
-<nav class="onglets">${ONGLETS.filter(([k]) => ['encours', 'toutes'].includes(k) || compte(k)).map(([k, n]) => `<a href="/atelier?vue=${k}" class="${k === onglet ? 'actif' : ''}">${echap(n)}<b>${compte(k)}</b></a>`).join('')}</nav>
-${filtre.length ? `<table class="liste"><thead><tr><th>Commande</th><th>Souvenir</th><th>Étape</th><th class="cache-mobile">Total</th></tr></thead><tbody>${lignes}</tbody></table>` : '<p class="carte m">Aucune commande ici pour le moment.</p>'}
-<p class="m">Une commande est « à surveiller » au-delà de : ${Object.entries(ALERTES).map(([e, j]) => `${ETAPES[e].atelier.toLowerCase()} ${j} j`).join(' · ')}.</p>
-<form method="post" action="/atelier/boxtal" class="carte" style="grid-auto-flow:column;justify-content:space-between;align-items:center"><span class="m">Étiquettes prépayées Mondial Relay (Boxtal) : ${config.active ? `<b style="color:var(--vert)">actives</b>${config.test ? ' · environnement de test' : ''}` : `non configurées (il manque ${echap(config.manque.join(', '))})`}</span><button class="sec">Tester Boxtal</button></form>`, qui);
+<nav class="onglets" aria-label="Étapes">${ONGLETS.filter(([k]) => ['encours', 'toutes'].includes(k) || compte(k)).map(([k, n]) => `<a href="/atelier?vue=${k}" class="${k === onglet ? 'actif' : ''}"${k === onglet ? ' aria-current="page"' : ''}>${echap(n)}<b>${compte(k)}</b></a>`).join('')}</nav>
+${filtre.length ? `<ul class="cmds">${cartes}</ul>` : `<div class="carte vide"><h2>${titreVide}</h2><p class="m" style="margin:0">Les nouvelles commandes payées arrivent ici automatiquement, et vous êtes prévenu par e-mail.</p></div>`}
+<div class="outils">
+<div class="carte outil"><p><b>Commandes manquantes&nbsp;?</b><br><span class="m">Ajoute les commandes payées des 90 derniers jours qui ne sont pas encore ici. Aucun e-mail n’est envoyé.</span></p><form method="post" action="/atelier/synchro"><button class="sec">Récupérer les commandes Stripe</button></form></div>
+<div class="carte outil"><p><b>Étiquettes prépayées Mondial Relay</b><br><span class="m">${config.active ? `<b style="color:var(--vert)">Actives</b>${config.test ? ' · environnement de test' : ''}` : `Pas encore actives. Il manque&nbsp;: ${config.manque.map(echap).join(', ')}.`}</span></p><form method="post" action="/atelier/boxtal"><button class="sec">Tester Boxtal</button></form></div>
+<p class="m" style="margin:0">Une commande passe « à surveiller » quand elle reste trop longtemps dans une étape&nbsp;: ${Object.entries(ALERTES).map(([e, j]) => `${ETAPES[e].atelier.toLowerCase()} ${j} j`).join(' · ')}.</p>
+</div>`, qui);
 }
 
 /* Formulaire d'action avec message, photos et choix de prévenir le client. */
@@ -636,7 +710,7 @@ function formAction(c, action, libelle, opts = {}) {
 <h2>${echap(opts.titre || libelle)}</h2>${opts.aide ? `<p class="m" style="margin:0">${opts.aide}</p>` : ''}
 ${opts.avant || ''}
 ${opts.message === false ? '' : `<label>${echap(opts.labelMessage || 'Message au client (facultatif)')}<textarea name="message" ${opts.requis ? 'required' : ''} placeholder="${echap(opts.placeholder || '')}"></textarea></label>`}
-${opts.photos === false ? '' : `<label>Photos (facultatif, 6 au plus)<input type="file" name="photo" accept="image/*" multiple></label><div class="apercu"></div>`}
+${opts.photos === false ? '' : `<div class="photo-champ"><label class="bouton sec ajout-photo"><input type="file" name="photo" accept="image/*" multiple>Ajouter des photos</label><span class="m">Facultatif, 6 au plus. Prises au téléphone, elles sont allégées automatiquement.</span><div class="apercu"></div></div>`}
 ${opts.prevenir === false ? '' : `<label class="case"><input type="checkbox" name="prevenir" value="oui" checked> Envoyer l'e-mail au client</label>`}
 <button${opts.danger ? ' class="danger"' : ''}>${echap(libelle)}</button></form>`;
 }
@@ -646,7 +720,7 @@ function carteEtiquette(c, config) {
   if (!e && !config.active) return `<div class="carte"><h2>Étiquette prépayée</h2><p class="m" style="margin:0">Non configurée (il manque : ${echap(config.manque.join(', '))}). Le client voit « nous vous écrivons avec l’adresse ».</p></div>`;
   if (!e) return `<div class="carte"><h2>Étiquette prépayée</h2><p class="m" style="margin:0">${c.etape === 'payee' ? 'Pas encore demandée : le client la crée depuis sa page de suivi quand il est prêt.' : 'Non utilisée.'}</p></div>`;
   const etat = e.statut === 'annulee' ? 'Annulée' : e.arrivee ? 'Colis arrivé, à retirer' : e.suivi ? (etiquette.ETATS_COLIS[e.suivi.statut] || e.suivi.message || e.suivi.statut) : e.statut === 'prete' ? 'Étiquette prête, colis pas encore déposé' : 'En préparation chez Boxtal';
-  const form = (action, libelle, cls) => `<form method="post" action="/atelier/action" enctype="multipart/form-data" style="display:inline"><input type="hidden" name="c" value="${echap(c.session)}"><input type="hidden" name="action" value="${action}"><button class="${cls || 'sec'}">${libelle}</button></form>`;
+  const form = (action, libelle, cls) => `<form method="post" action="/atelier/action" enctype="multipart/form-data" ><input type="hidden" name="c" value="${echap(c.session)}"><input type="hidden" name="action" value="${action}"><button class="${cls || 'sec'}">${libelle}</button></form>`;
   return `<div class="carte"><h2>Étiquette prépayée</h2><dl>
 <dt>État</dt><dd><span class="badge${e.arrivee ? ' alerte' : ''}">${echap(etat)}</span></dd>
 <dt>Créée le</dt><dd>${echap(dateFr(e.date, true))} · ${echap(etiquette.NOM_OFFRE)}${e.prixHT != null ? ' · ' + euros(Math.round(e.prixHT * 100)) + ' HT' : ''}</dd>
@@ -654,14 +728,16 @@ function carteEtiquette(c, config) {
 ${c.expediteur ? `<dt>Expéditeur</dt><dd>${echap(`${c.expediteur.prenom} ${c.expediteur.nom}, ${c.expediteur.rue}, ${c.expediteur.cp} ${c.expediteur.ville} · ${c.expediteur.telephone}`)}</dd>` : ''}
 ${e.suivi && e.suivi.numero ? `<dt>Suivi</dt><dd>${echap(e.suivi.numero)}${e.suivi.lien ? ` · <a href="${echap(e.suivi.lien)}" target="_blank">suivre</a>` : ''}</dd>` : ''}
 <dt>Boxtal</dt><dd class="m">commande ${echap(e.id)}</dd></dl>
-<div style="display:flex;gap:8px;flex-wrap:wrap">${e.statut === 'prete' ? `<a class="bouton sec" href="${lienEtiquette(c.session)}" target="_blank">Voir l’étiquette</a>` : ''}${e.statut !== 'annulee' && !e.arrivee ? form('etiquette-relire', 'Actualiser le suivi') : ''}${e.statut !== 'annulee' && !e.depose ? form('etiquette-annuler', 'Annuler l’étiquette') : ''}</div>
+<div class="boutons">${e.statut === 'prete' ? `<a class="bouton sec" href="${lienEtiquette(c.session)}" target="_blank">Voir l’étiquette</a>` : ''}${e.statut !== 'annulee' && !e.arrivee ? form('etiquette-relire', 'Actualiser le suivi') : ''}${e.statut !== 'annulee' && !e.depose ? form('etiquette-annuler', 'Annuler l’étiquette') : ''}</div>
 ${e.statut !== 'annulee' && !e.depose ? '<p class="m" style="margin:0">Annuler rembourse l’étiquette chez Boxtal tant que le colis n’est pas déposé, et permet au client d’en créer une nouvelle (autre adresse, autre poids).</p>' : ''}</div>`;
 }
 
 export function pageCommande(c, qui, message, erreur, config = { active: false, manque: [] }) {
   const idx = PARCOURS.indexOf(c.etape);
-  const frise = c.etape === 'annulee' ? `<div class="frise"><span class="ici">Annulée</span></div>`
-    : `<div class="frise">${PARCOURS.map((e, i) => `<span class="${i < idx ? 'fait' : i === idx ? 'ici' : ''}">${echap(ETAPES[e].atelier === 'Vêtements attendus' ? 'Payée' : ETAPES[e].client)}</span>`).join('')}</div>`;
+  const nomEtape = e => e === 'payee' ? 'Payée' : e === 'proposition' ? 'Accord du client' : ETAPES[e].client;
+  const frise = c.etape === 'annulee' ? ''
+    : `<div class="frise" aria-hidden="true">${PARCOURS.map((e, i) => `<span class="${i < idx ? 'fait' : i === idx ? 'ici' : ''}">${echap(nomEtape(e))}</span>`).join('')}</div>
+<div class="frise-mobile"><div class="barre">${PARCOURS.map((e, i) => `<i class="${i < idx ? 'fait' : i === idx ? 'ici' : ''}"></i>`).join('')}</div><span class="m">Étape ${idx + 1} sur ${PARCOURS.length}${idx + 1 < PARCOURS.length ? ` · ensuite&nbsp;: ${echap(nomEtape(PARCOURS[idx + 1]).toLowerCase())}` : ''}</span></div>`;
   const lignes = c.lignes.map(l => `${echap(l.libelle)}${l.quantite > 1 ? ' × ' + l.quantite : ''} · ${euros(l.montant)}`).join('<br>');
   const actions = [];
   if (c.etape === 'payee') actions.push(formAction(c, 'recus', 'Vêtements reçus', { or: true, aide: 'Le client reçoit « Nous avons bien reçu ses vêtements », avec vos photos. Une photo des vêtements à l’arrivée rassure beaucoup.', placeholder: 'Le pull bleu et la chemise à carreaux sont bien arrivés, en parfait état.' }));
@@ -689,11 +765,13 @@ export function pageCommande(c, qui, message, erreur, config = { active: false, 
 ${e.titre ? `<strong>${echap(e.titre)}</strong>` : ''}${e.texte ? `<div style="white-space:pre-line">${echap(e.texte)}</div>` : ''}
 ${(e.photos || []).length ? `<div class="photos">${e.photos.map(id => `<a href="${lienPhoto(c.session, id)}" target="_blank"><img src="${lienPhoto(c.session, id)}" alt="" loading="lazy"></a>`).join('')}</div>` : ''}</li>`).join('');
 
-  return page(c.numero, `<p class="m" style="margin:0"><a href="/atelier">← Toutes les commandes</a></p>
-<div style="display:flex;gap:12px;align-items:end;flex-wrap:wrap"><h1>${echap(c.numero)} · ${echap(c.objetNom)}${c.quantite > 1 ? ' × ' + c.quantite : ''}</h1><span class="badge${c.etape === 'annulee' ? ' alerte' : ''}">${echap(ETAPES[c.etape].client)} depuis ${jours(c.depuis)} j</span></div>
-${message ? `<p class="${erreur ? 'err' : 'msg'}">${echap(message)}</p>` : ''}
+  const jEtape = jours(c.depuis);
+  return page(c.numero, `<a class="retour" href="/atelier">← Commandes</a>
+<div class="titre-fiche"><span class="num">${echap(c.numero)} · ${echap(c.nom || c.email)}</span><h1>${echap(c.objetNom)}${c.quantite > 1 ? ' × ' + c.quantite : ''}</h1>
+<div><span class="badge${c.etape === 'annulee' ? ' alerte' : ' nuit'}">${echap(c.etape === 'payee' ? 'Vêtements attendus' : ETAPES[c.etape].client)}</span> <span class="m">${jEtape === 0 ? 'depuis aujourd’hui' : `depuis ${jEtape} jour${jEtape > 1 ? 's' : ''}`}</span></div></div>
+${message ? `<p class="${erreur ? 'err' : 'msg'}" role="status">${echap(message)}</p>` : ''}
 ${frise}
-<div class="grille"><div style="display:grid;gap:18px;align-content:start">
+<div class="grille"><div class="colonne">
 <div class="carte"><h2>Commande</h2><dl>
 <dt>Payée le</dt><dd>${echap(dateFr(c.date, true))}</dd>
 <dt>Articles</dt><dd>${lignes}</dd>
@@ -707,16 +785,17 @@ ${c.expedition ? `<dt>Expédition</dt><dd>${echap((TRANSPORTEURS[c.expedition.tr
 <dt>E-mail</dt><dd><a href="mailto:${echap(c.email)}?subject=${encodeURIComponent('Votre commande ' + c.numero)}">${echap(c.email)}</a></dd>
 ${c.telephone ? `<dt>Téléphone</dt><dd><a href="tel:${echap(c.telephone)}">${echap(c.telephone)}</a></dd>` : ''}
 ${c.adresse ? `<dt>Adresse</dt><dd>${echap(c.adresse)}</dd>` : ''}
-</dl><p class="m" style="margin:0"><a href="${lienSuivi(c.session)}" target="_blank">Voir sa page de suivi</a> · <a href="https://dashboard.stripe.com/${c.session.startsWith('cs_test_') ? 'test/' : ''}payments/${echap(c.paiement)}" target="_blank">Paiement dans Stripe</a></p></div>
+</dl><p class="liens" style="margin:0"><a href="${lienSuivi(c.session)}" target="_blank">Voir sa page de suivi ↗</a><a href="https://dashboard.stripe.com/${c.session.startsWith('cs_test_') ? 'test/' : ''}payments/${echap(c.paiement)}" target="_blank">Paiement dans Stripe ↗</a></p></div>
 ${carteEtiquette(c, config)}
 <div class="carte"><h2>Historique</h2><ul class="journal">${journal}</ul></div>
-</div><div style="display:grid;gap:18px;align-content:start">${actions.join('')}</div></div>
+</div><div class="colonne actions">${!['livree', 'annulee'].includes(c.etape) ? '<h2 class="m" style="font:600 12px/1 Inter,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--or-t);margin:4px 0 -4px">À faire</h2>' : ''}${actions.join('')}</div></div>
 <script>
 /* Photos réduites dans le navigateur (1600 px, JPEG) avant l'envoi : rapide même en 4G. */
 document.querySelectorAll('form[data-photos]').forEach(function(f){
   var champ=f.querySelector('input[type=file]'),apercu=f.querySelector('.apercu');if(!champ)return;
   champ.addEventListener('change',function(){
     f.querySelectorAll('input[name=photo_data]').forEach(function(x){x.remove();});apercu.innerHTML='';
+    var lb=champ.parentNode,n=Math.min(champ.files.length,6);if(lb&&lb.lastChild&&lb.lastChild.nodeType===3)lb.lastChild.textContent=n?n+' photo'+(n>1?'s':'')+' · changer':'Ajouter des photos';
     [].slice.call(champ.files,0,6).forEach(function(fi){
       var img=new Image(),u=URL.createObjectURL(fi);
       img.onload=function(){var k=Math.min(1,1600/Math.max(img.width,img.height)),cv=document.createElement('canvas');cv.width=Math.round(img.width*k);cv.height=Math.round(img.height*k);
@@ -724,7 +803,7 @@ document.querySelectorAll('form[data-photos]').forEach(function(f){
         var v=new Image();v.src=dURL;apercu.appendChild(v);URL.revokeObjectURL(u);};
       img.src=u;});
   });
-  f.addEventListener('submit',function(){if(f.querySelector('input[name=photo_data]'))champ.disabled=true;var b=f.querySelector('button');if(b){b.disabled=true;b.textContent='Envoi…';}});
+  f.addEventListener('submit',function(){if(f.querySelector('input[name=photo_data]'))champ.disabled=true;});
 });
 </script>`, qui);
 }
@@ -861,7 +940,7 @@ async function routeAtelier(req, env, ctx, url, outils) {
   if (url.pathname === '/atelier/entrer') {
     const jeton = req.method === 'POST' ? String((Object.fromEntries(await req.formData())).t || '') : url.searchParams.get('t') || '';
     if (!/^[a-f0-9]{48}$/.test(jeton)) return pageHtml(pageConnexion('Lien invalide.', true), 400);
-    if (req.method !== 'POST') return pageHtml(page('Connexion', `<form method="post" class="carte or" style="max-width:460px"><h1>Atelier Lignée</h1><input type="hidden" name="t" value="${jeton}"><button>Ouvrir l’atelier</button></form>`));
+    if (req.method !== 'POST') return pageHtml(page('Connexion', `<div class="connexion-logo"><img src="${SITE}/images/logo-lignee.png" width="900" height="569" alt="Lignée"><p>Atelier</p></div><form method="post" class="carte or"><p style="margin:0">Votre lien est valable. Touchez le bouton pour entrer.</p><input type="hidden" name="t" value="${jeton}"><button>Ouvrir l’atelier</button></form>`));
     const d = await env.AVIS.get('connexion:' + jeton, 'json');
     if (!d) return pageHtml(pageConnexion('Ce lien a expiré ou a déjà servi. Demandez-en un nouveau.', true), 400);
     await env.AVIS.delete('connexion:' + jeton);
