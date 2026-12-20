@@ -72,7 +72,7 @@ export function etapes(c) {
     : [['Nous vous écrivons', 'Sous 24 h ouvrées : l’adresse pour nous confier ses vêtements.'],
        ['Vous nous confiez ses vêtements', 'Par envoi suivi (Colissimo ou point relais). Nous vous envoyons une photo dès leur arrivée.']];
   return [...debut,
-    ['Nous validons ensemble', 'Le modèle, les tissus et la broderie : nous vous disons ce qui sera utilisé avant toute coupe.'],
+    ['Nous validons ensemble', 'Le modèle et les tissus : nous vous disons ce qui sera utilisé avant toute coupe.'],
     ['Nous cousons à la main', couture],
     ['Vous le recevez', 'Avec les tissus restants et une carte signée.']];
 }

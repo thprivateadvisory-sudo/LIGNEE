@@ -205,11 +205,13 @@ export const PERSO = {
   broderie: 'Prénom ou date brodés',
   garder: 'Ce qu’il veut garder, précisions'
 };
-export function perso(d) {
+// Broderie (prénom, dates) : seulement sur Le Cœur et Votre idée.
+export const BRODERIE = ['coeur', 'idee'];
+export function perso(d, modele) {
   const res = {};
   for (const cle of Object.keys(PERSO)) {
     const v = String((d && d[cle]) || '').replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, 450);
-    if (v) res['perso_' + cle] = v;
+    if (v && !(cle === 'broderie' && !BRODERIE.includes(modele))) res['perso_' + cle] = v;
   }
   return res;
 }
@@ -234,7 +236,7 @@ export function parametresSession(d) {
   if (p.premier !== p.suivant && q > 1) lignes.push(ligne(`${nom}, pièce${q > 2 ? 's' : ''} suivante${q > 2 ? 's' : ''}`, p.suivant + plus, q - 1));
   if (livraison === 'domicile') lignes.push(ligne('Retour à domicile', RETOUR_DOMICILE, 1));
   const numero = court(d.numero, 40);
-  const meta = { numero, objet: d.p, quantite: String(q), livraison, options: court(libelles.join(', '), 200), ...perso(d.perso) };
+  const meta = { numero, objet: d.p, quantite: String(q), livraison, options: court(libelles.join(', '), 200), ...perso(d.perso, ch.modele && ch.modele.valeur) };
   for (const [cle, o] of Object.entries(ch)) meta[cle] = o.valeur;
   return {
     mode: 'payment',
@@ -322,7 +324,7 @@ export default {
         if (!/^cs_(live|test)_[A-Za-z0-9]+$/.test(d.id || '')) return reponse({ erreur: 'Identifiant invalide' }, 400, origine);
         const s = await stripe(env, 'GET', 'checkout/sessions/' + d.id);
         if (!String(s.client_reference_id || '').startsWith('LS-') || s.status !== 'open') return reponse({ erreur: 'Commande close' }, 409, origine);
-        const nouveau = perso(d.perso), meta = {};
+        const nouveau = perso(d.perso, s.metadata && s.metadata.modele), meta = {};
         for (const cle of Object.keys(PERSO)) meta['perso_' + cle] = nouveau['perso_' + cle] || '';
         // Stripe efface une clé envoyée vide : encoder() saute les '' ; on les envoie donc explicitement.
         const corps = Object.entries(meta).map(([k, v]) => encodeURIComponent(`metadata[${k}]`) + '=' + encodeURIComponent(v)).join('&');

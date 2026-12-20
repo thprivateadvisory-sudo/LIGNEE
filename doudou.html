@@ -867,7 +867,8 @@ button[aria-selected="true"] .nom-f{font-style:italic}
 .modeles label span img{width:100%;height:auto;aspect-ratio:1;border-radius:4px;background:#F5F1E8}
 .modeles label span b{font-size:.95rem}
 .perso-idee,.perso-champs{display:grid;gap:.4rem}
-.perso-idee[hidden]{display:none}
+.perso-idee[hidden],.perso-broderie[hidden]{display:none}
+.perso-broderie{display:grid;gap:.4rem}
 .perso-idee small,.perso-note{font-size:.82rem;color:var(--ardoise);margin:0}
 .perso-lab{font-size:.9rem;font-weight:500;margin-top:.35rem}
 .perso-lab small{font-weight:400;color:var(--ardoise)}
@@ -910,7 +911,7 @@ button[aria-selected="true"] .nom-f{font-style:italic}
 <fieldset class="choix"><legend>Retour chez vous</legend><label><input type="radio" name="livraison" value="relais" checked><span><b>Point relais</b>inclus</span></label><label><input type="radio" name="livraison" value="domicile"><span><b>À domicile</b>+5 €</span></label></fieldset>
 <details class="perso"><summary>Personnaliser <span>facultatif, modifiable jusqu’à la première coupe</span></summary>
 <div class="perso-champs">
-<label class="perso-lab" for="p-broderie">Prénom ou date brodés</label><input id="p-broderie" data-perso="broderie" maxlength="120" placeholder="Ex. Papi · 1938-2026">
+<div class="perso-broderie" hidden><label class="perso-lab" for="p-broderie">Prénom ou date brodés <small>(Le Cœur et Votre idée)</small></label><input id="p-broderie" data-perso="broderie" maxlength="120" placeholder="Ex. Papi · 1938-2026"></div>
 <label class="perso-lab" for="p-corps">Vêtement pour le corps</label><input id="p-corps" data-perso="corps" maxlength="200" placeholder="Ex. son pull gris torsadé">
 <label class="perso-lab" for="p-details">Vêtement pour les détails <small>(oreilles, museau, petit cœur)</small></label><input id="p-details" data-perso="details" maxlength="200" placeholder="Ex. sa chemise à carreaux">
 <label class="perso-lab" for="p-garder">Ce que vous voulez garder, précisions</label><textarea id="p-garder" data-perso="garder" rows="3" maxlength="450" placeholder="Une poche, une étiquette, un petit cœur… Plusieurs doudous de modèles différents ? Précisez-le ici."></textarea>
@@ -937,7 +938,7 @@ button[aria-selected="true"] .nom-f{font-style:italic}
 <section class="sec-bloc"><div class="wrap">
 <div class="tete rv"><p class="sur">Après votre commande</p><h2 class="grand">Simple, <em>et à votre rythme.</em></h2></div>
 <ol class="apres apres-4">
-<li><b>Vous choisissez et payez</b><span>Le modèle, la taille, la broderie si vous le souhaitez. Confirmation et facture arrivent aussitôt par e-mail.</span></li>
+<li><b>Vous choisissez et payez</b><span>Le modèle, la taille, et ce que vous voulez garder de ses vêtements. Confirmation et facture arrivent aussitôt par e-mail.</span></li>
 <li><b>Vous nous envoyez ses vêtements</b><span>Nous vous écrivons sous 24&nbsp;h avec l’adresse. Envoyez-les quand vous êtes prêt&nbsp;: photo dès leur arrivée.</span></li>
 <li><b>Nous validons ensemble</b><span>Ce qui sera utilisé, avant toute coupe. Puis une semaine de couture, avec des photos.</span></li>
 <li><b>Vous recevez son doudou</b><span>Avec les tissus restants et une carte signée.</span></li>
@@ -948,7 +949,7 @@ button[aria-selected="true"] .nom-f{font-style:italic}
 <p class="sur">Le doudou souvenir</p>
 <h2>Un doudou fait avec les vêtements d'un proche disparu</h2>
 <p>Après un décès, ses vêtements restent dans l'armoire. On n'ose ni les donner, ni les jeter. Le doudou souvenir permet de les garder autrement&nbsp;: sa chemise à carreaux, son pull du dimanche ou la robe qu'elle aimait deviennent un ours en tissu que l'on peut serrer contre soi.</p>
-<p>Chaque doudou est cousu à la main, en France, par une couturière partenaire de Lignée. Nous gardons les détails qui font qu'on le reconnaît&nbsp;: une poche, des boutons, un motif, une étiquette brodée. Vous pouvez demander un prénom ou une date brodés.</p>
+<p>Chaque doudou est cousu à la main, en France, par une couturière partenaire de Lignée. Nous gardons les détails qui font qu'on le reconnaît&nbsp;: une poche, des boutons, un motif, une étiquette d'origine. Un prénom et des dates peuvent être brodés sur le modèle Cœur, ou sur votre propre idée.</p>
 <h3>Pour qui&nbsp;?</h3>
 <p>Pour un enfant ou un petit-enfant qui a perdu un grand-parent, un parent ou un frère. Pour un adulte, aussi&nbsp;: beaucoup le gardent sur un lit ou une étagère. Comme chaque doudou suivant de la même commande coûte 79&nbsp;€, de nombreuses familles en font faire un pour chaque enfant, avec les mêmes vêtements.</p>
 <h3>Quels vêtements choisir&nbsp;?</h3>
