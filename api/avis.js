@@ -35,7 +35,7 @@ export const MOTIFS = {
   auteur: 'Retrait demandé par l’auteur'
 };
 
-const echap = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const echap = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const propre = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, n);
 const aleatoire = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
 
@@ -124,7 +124,7 @@ const NUIT = '#1B2A41', OR = '#B89B5E', OR_TEXTE = '#7D6431', IVOIRE = '#F5F1E8'
 const SERIF = "'Cormorant Garamond', Garamond, Georgia, 'Times New Roman', serif";
 const SANS = "Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif";
 
-function gabarit(titrePage, preentete, corps) {
+export function gabarit(titrePage, preentete, corps) {
   return `<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${echap(titrePage)}</title>
@@ -140,11 +140,11 @@ function gabarit(titrePage, preentete, corps) {
 <p style="margin:0;"><a href="${SITE}" style="color:${ARDOISE};">maison-lignee.fr</a> &middot; <a href="mailto:${REPONSE}" style="color:${ARDOISE};">${REPONSE}</a></p>
 </td></tr></table></td></tr></table></body></html>`;
 }
-const p = (t, marge = 14) => `<p style="margin:0 0 ${marge}px;font-family:${SANS};font-size:15px;line-height:24px;color:${ARDOISE};">${t}</p>`;
-const surtitre = t => `<p style="margin:0 0 10px;font-family:${SANS};font-size:12px;letter-spacing:2px;text-transform:uppercase;color:${OR_TEXTE};">${t}</p>`;
-const titre = t => `<h1 class="titre" style="margin:0 0 22px;font-family:${SERIF};font-size:34px;line-height:40px;font-weight:500;color:${NUIT};">${t}</h1>`;
-const bouton = (href, t) => `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 26px;"><tr><td style="background:${NUIT};border-radius:999px;"><a href="${href}" style="display:inline-block;padding:14px 28px;font-family:${SANS};font-size:15px;font-weight:600;color:${IVOIRE};text-decoration:none;border-radius:999px;">${t}</a></td></tr></table>`;
-const signature = `<p style="margin:28px 0 0;font-family:${SERIF};font-size:19px;line-height:26px;font-style:italic;color:${NUIT};">Avec toute notre attention,<br>La maison Lignée</p>`;
+export const p = (t, marge = 14) => `<p style="margin:0 0 ${marge}px;font-family:${SANS};font-size:15px;line-height:24px;color:${ARDOISE};">${t}</p>`;
+export const surtitre = t => `<p style="margin:0 0 10px;font-family:${SANS};font-size:12px;letter-spacing:2px;text-transform:uppercase;color:${OR_TEXTE};">${t}</p>`;
+export const titre = t => `<h1 class="titre" style="margin:0 0 22px;font-family:${SERIF};font-size:34px;line-height:40px;font-weight:500;color:${NUIT};">${t}</h1>`;
+export const bouton = (href, t) => `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0 26px;"><tr><td style="background:${NUIT};border-radius:999px;"><a href="${href}" style="display:inline-block;padding:14px 28px;font-family:${SANS};font-size:15px;font-weight:600;color:${IVOIRE};text-decoration:none;border-radius:999px;">${t}</a></td></tr></table>`;
+export const signature = `<p style="margin:28px 0 0;font-family:${SERIF};font-size:19px;line-height:26px;font-style:italic;color:${NUIT};">Avec toute notre attention,<br>La maison Lignée</p>`;
 
 export function lienAvis(session, note) {
   return `${SITE}/avis?c=${encodeURIComponent(session)}${note ? '&note=' + note : ''}#donner`;
@@ -211,7 +211,7 @@ export async function envoyerMail(env, m, cle) {
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { 'Authorization': 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json', 'Idempotency-Key': cle },
-    body: JSON.stringify({ from: EXPEDITEUR_AVIS, to: m.to, reply_to: m.reply_to || REPONSE, subject: m.subject, html: m.html, text: m.text, tags: [{ name: 'type', value: m.tag }] })
+    body: JSON.stringify({ from: EXPEDITEUR_AVIS, to: m.to, reply_to: m.reply_to || REPONSE, subject: m.subject, html: m.html, text: m.text, tags: [{ name: 'type', value: m.tag }], attachments: m.attachments })
   });
   if (!r.ok && r.status !== 409) throw new Error('Resend ' + r.status + ' ' + (await r.text()).slice(0, 300));
   return r.status;

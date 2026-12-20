@@ -187,6 +187,7 @@
     fetch(API+'/session?id='+encodeURIComponent(sid)).then(function(r){return r.json();}).then(function(j){
       if(j.statut==='complete'){
         etat('paye');recap(j.email);
+        var sv=z.querySelector('.m-suivi');if(sv)sv.href='suivi?c='+encodeURIComponent(sid);
         if(j.nom)d.querySelector('.m-prenom').textContent=', '+String(j.nom).split(' ')[0];
         // Avis de commande à Lignée, une seule fois par paiement.
         var cle='lignee-avis-'+sid,deja=false;try{deja=!!localStorage.getItem(cle);localStorage.setItem(cle,'1');}catch(e){}

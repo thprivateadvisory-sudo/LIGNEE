@@ -1,0 +1,743 @@
+/* Lignée · suivi des commandes souvenirs et atelier privé.
+
+   Chaque commande payée est enregistrée ici (création au webhook Stripe, ou par « Récupérer les commandes
+   Stripe » dans l'atelier). Elle suit un parcours en étapes ; à chaque étape, le client reçoit un e-mail et
+   sa page de suivi (https://maison-lignee.fr/suivi?c=<session Stripe>) se met à jour.
+
+     payee → recus → proposition → confection → expediee → livree      (ou annulee, avec remboursement)
+
+   Côté client (page suivi.html, données servies par GET /suivi) :
+     - voir l'étape, les nouvelles et les photos de l'atelier ;
+     - valider la proposition en un clic, ou demander un changement ;
+     - annuler tant que la confection n'a pas commencé (remboursement intégral automatique, CGV art. 7) ;
+     - confirmer la réception.
+
+   Côté Lignée (pages /atelier servies par le Worker) : liste des commandes par étape, fiche de commande,
+   un bouton par action (vêtements reçus, proposition, nouvelles, expédition…), photos, notes privées.
+   Connexion sans mot de passe : un lien valable 15 minutes est envoyé aux adresses de ATELIER.
+
+   Stockage : Cloudflare KV (même espace que les avis, liaison AVIS). Clés :
+     cmd:<session Stripe>         la commande (résumé dans les métadonnées de la clé, pour la liste)
+     photo:<session>:<id>         une photo (JPEG), servie par GET /suivi/photo
+     connexion:<jeton>            lien de connexion à l'atelier (15 minutes)
+     atelier:<jeton>              session ouverte dans l'atelier (30 jours, cookie) */
+
+import { prenom, euros, commande, lienSuivi, DELAIS, ADRESSE_ENVOI, EMBALLAGE, REPONSE } from './mail.js';
+import { gabarit, p, surtitre, titre, bouton, signature, echap, envoyerMail, NOMS, lienAvis } from './avis.js';
+
+const SITE = 'https://maison-lignee.fr';
+const API = 'https://lignee-paiement.muddy-fog-dddb.workers.dev';
+
+/* Adresses qui peuvent ouvrir l'atelier (lien de connexion envoyé par e-mail). Pour ajouter la couturière :
+   ajoutez son adresse ici, ou dans la variable ATELIER_EMAILS du Worker (séparées par des virgules).
+   Les alertes de l'atelier (nouvelle commande, accord du client…) partent vers la première adresse. */
+export const ATELIER = ['contact@maison-lignee.fr'];
+const adressesAtelier = env => [...ATELIER, ...String((env && env.ATELIER_EMAILS) || '').split(',')]
+  .map(a => a.trim().toLowerCase()).filter(Boolean);
+
+const ID_SESSION = /^cs_(live|test)_[A-Za-z0-9]+$/;
+const JOUR = 86400000;
+
+/* Étapes. client : ce que voit la famille ; atelier : nom de l'onglet dans l'atelier. */
+export const ETAPES = {
+  payee:       { client: 'Commande confirmée', atelier: 'Vêtements attendus' },
+  recus:       { client: 'Vêtements reçus', atelier: 'Proposition à faire' },
+  proposition: { client: 'Votre accord', atelier: 'Attente du client' },
+  confection:  { client: 'En confection', atelier: 'En confection' },
+  expediee:    { client: 'Expédiée', atelier: 'Expédiées' },
+  livree:      { client: 'Reçue', atelier: 'Livrées' },
+  annulee:     { client: 'Annulée', atelier: 'Annulées' }
+};
+export const PARCOURS = ['payee', 'recus', 'proposition', 'confection', 'expediee', 'livree'];
+/* Le client peut annuler seul tant que la confection n'a pas commencé (CGV art. 7). */
+export const ANNULABLE_CLIENT = ['payee', 'recus', 'proposition'];
+const ANNULABLE_ATELIER = ['payee', 'recus', 'proposition', 'confection'];
+
+/* Délais au-delà desquels une commande est signalée « à surveiller » dans l'atelier (jours dans l'étape). */
+const ALERTES = { payee: 21, recus: 3, proposition: 5, confection: 14, expediee: 10 };
+
+export const TRANSPORTEURS = {
+  colissimo: ['Colissimo', n => 'https://www.laposte.fr/outils/suivre-vos-envois?code=' + encodeURIComponent(n)],
+  chronopost: ['Chronopost', n => 'https://www.chronopost.fr/tracking-no-cms/suivi-page?listeNumerosLT=' + encodeURIComponent(n)],
+  mondialrelay: ['Mondial Relay', n => 'https://www.mondialrelay.fr/suivi-de-colis/?numeroExpedition=' + encodeURIComponent(n)],
+  autre: ['Autre transporteur', () => '']
+};
+
+const propre = (s, n) => String(s == null ? '' : s).replace(/\r/g, '').replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, n);
+const aleatoire = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
+const dateFr = (d, heure) => new Date(d).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long', year: 'numeric', ...(heure ? { hour: '2-digit', minute: '2-digit' } : {}) });
+const jours = d => Math.floor((Date.now() - new Date(d).getTime()) / JOUR);
+
+/* ---------- Données ---------- */
+
+export const cle = id => 'cmd:' + id;
+
+/* Résumé gardé dans les métadonnées de la clé KV : la liste de l'atelier se lit sans ouvrir chaque commande. */
+function resume(c) {
+  return { n: c.numero, e: c.etape, o: c.objet, q: c.quantite, nom: String(c.nom || c.email || '').slice(0, 60), d: c.date, m: c.depuis, t: c.total, x: c.expedition ? c.expedition.date : '' };
+}
+
+export async function lire(env, id) {
+  if (!ID_SESSION.test(id || '')) return null;
+  return env.AVIS.get(cle(id), 'json');
+}
+export async function ecrire(env, c) {
+  c.maj = new Date().toISOString();
+  await env.AVIS.put(cle(c.session), JSON.stringify(c), { metadata: resume(c) });
+  return c;
+}
+
+/* Fiche de commande à partir d'une session Stripe payée (avec line_items si possible). */
+export function depuisSession(s) {
+  const m = s.metadata || {};
+  const base = commande(s);
+  const d = s.customer_details || {};
+  const maintenant = new Date().toISOString();
+  const date = new Date((s.created || Date.now() / 1000) * 1000).toISOString();
+  return {
+    v: 1,
+    session: s.id,
+    numero: base.numero,
+    objet: m.objet || '',
+    objetNom: NOMS[m.objet] || 'Souvenir',
+    quantite: Number(m.quantite) || 1,
+    options: m.options || '',
+    choix: base.choix,
+    lignes: base.lignes,
+    livraison: m.livraison === 'domicile' ? 'domicile' : 'relais',
+    total: s.amount_total || 0,
+    nom: d.name || '',
+    email: base.email,
+    telephone: d.phone || '',
+    adresse: d.address ? [d.address.line1, d.address.line2, [d.address.postal_code, d.address.city].filter(Boolean).join(' '), d.address.country && d.address.country !== 'FR' ? d.address.country : ''].filter(Boolean).join(', ') : '',
+    paiement: typeof s.payment_intent === 'string' ? s.payment_intent : (s.payment_intent && s.payment_intent.id) || '',
+    date,
+    etape: 'payee',
+    depuis: date,
+    journal: [{ date: maintenant, type: 'etape', etape: 'payee', par: 'systeme', texte: 'Commande payée.' }],
+    expedition: null,
+    remboursement: null,
+    notes: []
+  };
+}
+
+/* Enregistre la commande si elle ne l'est pas encore. Renvoie { commande, nouvelle }. */
+export async function creer(env, s) {
+  const existante = await lire(env, s.id);
+  if (existante) return { commande: existante, nouvelle: false };
+  return { commande: await ecrire(env, depuisSession(s)), nouvelle: true };
+}
+
+export async function lister(env) {
+  const res = [];
+  let curseur;
+  do {
+    const r = await env.AVIS.list({ prefix: 'cmd:', cursor: curseur });
+    for (const k of r.keys) res.push({ session: k.name.slice(4), ...(k.metadata || {}) });
+    curseur = r.list_complete ? null : r.cursor;
+  } while (curseur);
+  return res;
+}
+
+/* Passe à une étape et l'inscrit au journal. */
+function passer(c, etape, entree) {
+  const maintenant = new Date().toISOString();
+  if (etape && etape !== c.etape) { c.etape = etape; c.depuis = maintenant; }
+  c.journal.push({ date: maintenant, ...(etape ? { type: 'etape', etape } : {}), ...entree });
+  return c;
+}
+
+/* ---------- Photos ---------- */
+
+/* Accepte une image en data URL (réduite par la page de l'atelier) ou un fichier brut. */
+export async function enregistrerPhoto(env, session, source) {
+  let octets, type;
+  if (typeof source === 'string') {
+    const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(source.trim());
+    if (!m) return null;
+    type = m[1];
+    const bin = atob(m[2]);
+    octets = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) octets[i] = bin.charCodeAt(i);
+  } else if (source && typeof source.arrayBuffer === 'function' && source.size > 0) {
+    if (!/^image\/(jpeg|png|webp)$/.test(source.type || '')) return null;
+    type = source.type;
+    octets = new Uint8Array(await source.arrayBuffer());
+  } else return null;
+  if (octets.length < 100 || octets.length > 8e6) return null;
+  const id = aleatoire(6);
+  await env.AVIS.put(`photo:${session}:${id}`, octets, { metadata: { type } });
+  return id;
+}
+export const lienPhoto = (session, id) => `${API}/suivi/photo?c=${encodeURIComponent(session)}&p=${id}`;
+
+/* ---------- Ce que voit le client ---------- */
+
+export function vueClient(c) {
+  const journal = c.journal.filter(e => e.type !== 'note').map(e => ({
+    date: e.date, etape: e.etape || null, type: e.type, par: e.par,
+    titre: e.titre || '', texte: e.texte || '',
+    photos: (e.photos || []).map(id => lienPhoto(c.session, id))
+  }));
+  const derniereProposition = [...c.journal].reverse().find(e => e.etape === 'proposition');
+  return {
+    numero: c.numero, objet: c.objet, objetNom: c.objetNom, quantite: c.quantite, options: c.options,
+    choix: c.choix, lignes: c.lignes, livraison: c.livraison, total: c.total, date: c.date,
+    prenom: prenom(c.nom), etape: c.etape, depuis: c.depuis,
+    etapes: PARCOURS.map(e => ({ cle: e, nom: ETAPES[e].client, date: (c.journal.find(j => j.etape === e) || {}).date || null })),
+    proposition: c.etape === 'proposition' && derniereProposition ? { texte: derniereProposition.texte || '', photos: (derniereProposition.photos || []).map(id => lienPhoto(c.session, id)), date: derniereProposition.date } : null,
+    expedition: c.expedition,
+    remboursement: c.remboursement ? { montant: c.remboursement.montant, date: c.remboursement.date } : null,
+    delai: DELAIS[c.objet] || '',
+    adresseEnvoi: ADRESSE_ENVOI, emballage: EMBALLAGE,
+    peutAnnuler: ANNULABLE_CLIENT.includes(c.etape),
+    avis: c.etape === 'livree' ? lienAvis(c.session) : '',
+    journal: journal.reverse()
+  };
+}
+
+/* ---------- E-mails au client ---------- */
+
+const photosHtml = (c, ids) => (ids || []).length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 22px;"><tr><td>${ids.map(id => `<a href="${lienSuivi(c.session)}" style="display:inline-block;margin:0 8px 8px 0;"><img src="${lienPhoto(c.session, id)}" width="250" alt="Photo de l’atelier" style="display:block;width:250px;max-width:100%;height:auto;border:1px solid #D9D0BE;border-radius:4px;"></a>`).join('')}</td></tr></table>` : '';
+const citation = t => t ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 22px;background:#F5F1E8;border-left:3px solid #B89B5E;"><tr><td style="padding:16px 20px;font-family:Inter,'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:15px;line-height:24px;color:#1B2A41;">${echap(t).replace(/\n/g, '<br>')}</td></tr></table>` : '';
+const pied = c => p(`<span style="font-size:13px;">Commande ${echap(c.numero)} · ${echap(c.objetNom)}${c.quantite > 1 ? ' × ' + c.quantite : ''}. Une question&nbsp;? Répondez simplement à cet e-mail, une personne de la maison vous répond.</span>`, 0) + signature;
+
+/* type : recus, proposition, confection, nouvelles, expediee, annulee. e : entrée du journal (texte, photos). */
+export function mailClient(c, type, e = {}) {
+  const pr = prenom(c.nom);
+  const bonjour = `Bonjour${pr ? ' ' + pr : ''},`;
+  const objet = c.objetNom.toLowerCase();
+  const suivi = lienSuivi(c.session);
+  const textePhotos = (e.photos || []).length ? [`Photos : ${suivi}`, ''] : [];
+  const msg = e.texte ? [e.texte, ''] : [];
+  let sujet, pre, corps, texte;
+  if (type === 'recus') {
+    sujet = 'Nous avons bien reçu ses vêtements';
+    pre = 'Ses vêtements sont arrivés à l’atelier, en de bonnes mains.';
+    corps = surtitre('Vêtements reçus') + titre(`${echap(bonjour)}<br>ses vêtements sont bien arrivés.`) +
+      p('Ils sont à l’atelier, rangés à part et manipulés avec soin. Nous les regardons maintenant pour préparer notre proposition&nbsp;: quelles pièces, quelles parties du tissu, quels détails garder.') +
+      citation(e.texte) + photosHtml(c, e.photos) +
+      p('Vous recevez notre proposition très bientôt. <strong style="color:#1B2A41;">Rien ne sera coupé avant votre accord.</strong>') +
+      bouton(suivi, 'Suivre ma commande') + pied(c);
+    texte = [bonjour, '', 'Ses vêtements sont bien arrivés à l’atelier. Nous préparons notre proposition : rien ne sera coupé avant votre accord.', '', ...msg, ...textePhotos, `Suivre votre commande : ${suivi}`];
+  } else if (type === 'proposition') {
+    sujet = `Notre proposition pour votre ${objet}`;
+    pre = 'Votre accord avant la première coupe : un clic suffit.';
+    corps = surtitre('Votre accord') + titre(`${echap(bonjour)}<br>voici ce que nous vous proposons.`) +
+      citation(e.texte) + photosHtml(c, e.photos) +
+      p('Si cela vous convient, donnez votre accord en un clic&nbsp;: nous commençons la confection. Vous souhaitez changer quelque chose&nbsp;? Dites-le-nous sur la même page, ou répondez à cet e-mail.') +
+      bouton(suivi + '#proposition', 'Voir et valider la proposition') +
+      p('<span style="font-size:13px;">Tant que vous n’avez pas validé, rien n’est coupé et vous pouvez encore annuler&nbsp;: vous êtes remboursé intégralement.</span>') + pied(c);
+    texte = [bonjour, '', 'Voici ce que nous vous proposons :', '', ...msg, ...textePhotos, `Valider ou demander un changement : ${suivi}#proposition`, '', 'Rien n’est coupé avant votre accord.'];
+  } else if (type === 'confection') {
+    const delai = DELAIS[c.objet];
+    sujet = `La confection de votre ${objet} commence`;
+    pre = 'Merci pour votre accord. Nous nous mettons au travail.';
+    corps = surtitre('En confection') + titre(`Merci${pr ? ', ' + echap(pr) : ''}.<br>Nous commençons.`) +
+      p(`Votre accord est bien enregistré. Votre ${echap(objet)} est maintenant entre les mains de l’atelier, cousu à la main${delai ? `&nbsp;: comptez <strong style="color:#1B2A41;">${echap(delai)}</strong>` : ''}.`) +
+      citation(e.texte) + photosHtml(c, e.photos) +
+      p('Nous vous envoyons des photos en cours de route, puis le numéro de suivi dès l’expédition.') +
+      bouton(suivi, 'Suivre ma commande') + pied(c);
+    texte = [bonjour, '', `Votre accord est bien enregistré : la confection de votre ${objet} commence${delai ? ' (comptez ' + delai + ')' : ''}.`, '', ...msg, ...textePhotos, `Suivre votre commande : ${suivi}`];
+  } else if (type === 'nouvelles') {
+    sujet = `Des nouvelles de votre ${objet}`;
+    pre = (e.texte || 'Quelques photos de l’atelier.').slice(0, 90);
+    corps = surtitre('Des nouvelles de l’atelier') + titre(echap(bonjour)) +
+      (e.texte ? citation(e.texte) : p('Voici où en est votre souvenir.')) + photosHtml(c, e.photos) +
+      bouton(suivi, 'Suivre ma commande') + pied(c);
+    texte = [bonjour, '', ...(msg.length ? msg : ['Voici où en est votre souvenir.', '']), ...textePhotos, `Suivre votre commande : ${suivi}`];
+  } else if (type === 'expediee') {
+    const x = c.expedition || {};
+    const tr = (TRANSPORTEURS[x.transporteur] || [x.transporteur || ''])[0];
+    sujet = `Votre ${objet} est en route`;
+    pre = `Expédié${tr ? ' par ' + tr : ''}${x.numero ? ', suivi ' + x.numero : ''}.`;
+    corps = surtitre('Expédiée') + titre(`${echap(bonjour)}<br>votre ${echap(objet)} est en route.`) +
+      p(`Il voyage avec les tissus restants et une carte signée${c.livraison === 'domicile' ? ', jusqu’à votre domicile' : ', jusqu’à votre point relais'}.`) +
+      (x.numero ? p(`${tr ? echap(tr) + ' · ' : ''}numéro de suivi <strong style="color:#1B2A41;">${echap(x.numero)}</strong>`) : '') +
+      (x.lien ? bouton(x.lien, 'Suivre le colis') : bouton(suivi, 'Suivre ma commande')) +
+      citation(e.texte) + photosHtml(c, e.photos) +
+      p('Quand vous l’aurez reçu, un clic sur votre page de suivi nous le confirme.') + pied(c);
+    texte = [bonjour, '', `Votre ${objet} est en route${tr ? ' (' + tr + ')' : ''}.`, ...(x.numero ? [`Numéro de suivi : ${x.numero}`] : []), ...(x.lien ? [`Suivre le colis : ${x.lien}`] : []), '', ...msg, `Votre commande : ${suivi}`];
+  } else if (type === 'annulee') {
+    const r = c.remboursement;
+    const recus = c.journal.some(j => j.etape === 'recus');
+    sujet = 'Votre commande est annulée';
+    pre = r ? `Remboursement de ${euros(r.montant)} en cours.` : 'Votre commande est annulée.';
+    corps = surtitre('Commande annulée') + titre(echap(bonjour)) +
+      p(`Votre commande ${echap(c.numero)} est annulée.${r ? ` Le remboursement intégral de <strong style="color:#1B2A41;">${euros(r.montant)}</strong> est lancé sur votre moyen de paiement&nbsp;: il apparaît sous 5 à 10 jours selon votre banque.` : ''}`) +
+      (recus ? p('Ses vêtements vous sont renvoyés avec soin, à nos frais. Vous recevez le numéro de suivi par e-mail.') : '') +
+      citation(e.texte) +
+      p('Si vous souhaitez reprendre plus tard, nous serons là.') + pied(c);
+    texte = [bonjour, '', `Votre commande ${c.numero} est annulée.`, ...(r ? [`Remboursement intégral de ${euros(r.montant)} lancé : il apparaît sous 5 à 10 jours.`] : []), ...(recus ? ['Ses vêtements vous sont renvoyés, à nos frais.'] : []), '', ...msg];
+  } else throw new Error('E-mail inconnu : ' + type);
+  texte.push('', `Commande ${c.numero}. Une question ? Répondez simplement à cet e-mail.`, '', 'Avec toute notre attention,', 'La maison Lignée', `${SITE} · ${REPONSE}`);
+  return { to: [c.email], subject: `${sujet} · ${c.numero} · Lignée`, html: gabarit(sujet + ' · Lignée', pre, corps), text: texte.join('\n'), tag: 'suivi_' + type };
+}
+
+/* ---------- E-mails à l'atelier ---------- */
+
+const lienAtelier = c => `${API}/atelier/commande?c=${encodeURIComponent(c.session)}`;
+
+export function mailAtelier(env, c, type, e = {}) {
+  const sujets = {
+    nouvelle: `Nouvelle commande ${c.numero} · ${c.objetNom}${c.quantite > 1 ? ' × ' + c.quantite : ''} · ${euros(c.total)}`,
+    accord: `Accord du client ${c.numero} : la confection peut commencer`,
+    changement: `Demande de changement ${c.numero}`,
+    annulation: `Annulation par le client ${c.numero}`,
+    recue: `Commande reçue par le client ${c.numero}`
+  };
+  const intro = {
+    nouvelle: 'Nouvelle commande payée.',
+    accord: 'Le client a validé la proposition. La commande est passée « En confection » et le client est prévenu.',
+    changement: 'Le client demande un changement à la proposition :',
+    annulation: `Le client a annulé sa commande.${c.remboursement ? ' Remboursement de ' + euros(c.remboursement.montant) + ' lancé chez Stripe.' : ' Remboursement à faire dans Stripe.'}${c.journal.some(j => j.etape === 'recus') ? ' Ses vêtements sont à lui renvoyer.' : ''}`,
+    recue: 'Le client confirme avoir reçu son souvenir.'
+  }[type];
+  const infos = [
+    `${c.objetNom}${c.quantite > 1 ? ' × ' + c.quantite : ''}${c.options ? ' · ' + c.options : ''}`,
+    ...c.choix.map(x => `${x[0]} : ${x[1]}`),
+    `${c.nom || '(nom non donné)'} · ${c.email}${c.telephone ? ' · ' + c.telephone : ''}`,
+    `${euros(c.total)} · retour ${c.livraison === 'domicile' ? 'à domicile' : 'en point relais'}`
+  ];
+  const html = gabarit(sujets[type], intro, surtitre('Atelier Lignée') + titre(echap(sujets[type])) + p(echap(intro)) + citation(e.texte) +
+    p(infos.map(echap).join('<br>')) + bouton(lienAtelier(c), 'Ouvrir dans l’atelier') +
+    p('<span style="font-size:13px;">Le lien demande une connexion à l’atelier (lien envoyé par e-mail aux adresses autorisées).</span>', 0));
+  const text = [intro, '', ...(e.texte ? [e.texte, ''] : []), ...infos, '', `Atelier : ${lienAtelier(c)}`].join('\n');
+  return { to: [adressesAtelier(env)[0]], reply_to: c.email || undefined, subject: sujets[type] + ' · Lignée', html, text, tag: 'atelier_' + type };
+}
+
+const envoyerSansBloquer = (env, ctx, m, idem) => {
+  const t = envoyerMail(env, m, idem).catch(err => console.error('e-mail', idem, err.message));
+  if (ctx && ctx.waitUntil) ctx.waitUntil(t); else return t;
+};
+
+/* ---------- Remboursement ---------- */
+
+async function rembourser(env, stripe, c) {
+  if (c.remboursement) return c.remboursement;
+  if (!c.paiement) throw new Error('Paiement introuvable : remboursez depuis Stripe.');
+  const r = await stripe(env, 'POST', 'refunds', { payment_intent: c.paiement, reason: 'requested_by_customer', metadata: { numero: c.numero } }, 'remboursement-' + c.session);
+  c.remboursement = { id: r.id, montant: r.amount, date: new Date().toISOString(), statut: r.status };
+  return c.remboursement;
+}
+
+/* ---------- Routes client : /suivi ---------- */
+
+async function routeSuivi(req, env, ctx, url, outils) {
+  const { reponse, origine, origineAdmise, stripe } = outils;
+  if (url.pathname === '/suivi/photo' && req.method === 'GET') {
+    const id = url.searchParams.get('c') || '', pid = url.searchParams.get('p') || '';
+    if (!ID_SESSION.test(id) || !/^[a-f0-9]{12}$/.test(pid)) return new Response('Introuvable', { status: 404 });
+    const r = await env.AVIS.getWithMetadata(`photo:${id}:${pid}`, 'arrayBuffer');
+    if (!r.value) return new Response('Introuvable', { status: 404 });
+    return new Response(r.value, { headers: { 'Content-Type': (r.metadata && r.metadata.type) || 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable', 'X-Robots-Tag': 'noindex' } });
+  }
+  if (url.pathname === '/suivi' && req.method === 'GET') {
+    const c = await lire(env, url.searchParams.get('c'));
+    if (!c) return reponse({ erreur: 'Commande introuvable. Vérifiez le lien de votre e-mail de confirmation.' }, 404, origine);
+    return reponse(vueClient(c), 200, origine);
+  }
+  if (url.pathname === '/suivi/action' && req.method === 'POST') {
+    if (!origineAdmise(origine)) return reponse({ erreur: 'Origine refusée' }, 403, origine);
+    const d = await req.json().catch(() => ({}));
+    const c = await lire(env, d.c);
+    if (!c) return reponse({ erreur: 'Commande introuvable.' }, 404, origine);
+    const message = propre(d.message, 2000);
+    if (d.action === 'valider') {
+      if (c.etape !== 'proposition') return reponse({ erreur: 'Cette proposition a déjà reçu une réponse.', suivi: vueClient(c) }, 409, origine);
+      passer(c, 'confection', { par: 'client', texte: 'Proposition validée en ligne. La confection commence.' + (message ? '\n' + message : '') });
+      await ecrire(env, c);
+      envoyerSansBloquer(env, ctx, mailClient(c, 'confection'), 'suivi-confection-' + c.session);
+      envoyerSansBloquer(env, ctx, mailAtelier(env, c, 'accord', { texte: message }), 'atelier-accord-' + c.session);
+    } else if (d.action === 'modifier') {
+      if (c.etape !== 'proposition') return reponse({ erreur: 'La proposition n’attend plus de réponse : écrivez-nous à ' + REPONSE + '.' }, 409, origine);
+      if (message.length < 3) return reponse({ erreur: 'Dites-nous ce que vous souhaitez changer.' }, 400, origine);
+      const n = c.journal.filter(j => j.type === 'client').length;
+      if (n >= 30) return reponse({ erreur: 'Écrivez-nous directement à ' + REPONSE + '.' }, 429, origine);
+      passer(c, null, { type: 'client', par: 'client', titre: 'Demande de changement', texte: message });
+      await ecrire(env, c);
+      envoyerSansBloquer(env, ctx, mailAtelier(env, c, 'changement', { texte: message }), `atelier-changement-${c.session}-${c.journal.length}`);
+    } else if (d.action === 'annuler') {
+      if (!ANNULABLE_CLIENT.includes(c.etape)) return reponse({ erreur: 'La confection a commencé : la commande ne peut plus être annulée en ligne. Écrivez-nous à ' + REPONSE + '.' }, 409, origine);
+      try { await rembourser(env, stripe, c); } catch (e) { console.error('remboursement', c.numero, e.message); }
+      passer(c, 'annulee', { par: 'client', texte: 'Commande annulée en ligne.' + (c.remboursement ? ` Remboursement intégral de ${euros(c.remboursement.montant)} lancé.` : ' Nous procédons au remboursement intégral.') + (message ? '\n' + message : '') });
+      await ecrire(env, c);
+      envoyerSansBloquer(env, ctx, mailClient(c, 'annulee'), 'suivi-annulee-' + c.session);
+      envoyerSansBloquer(env, ctx, mailAtelier(env, c, 'annulation', { texte: message }), 'atelier-annulation-' + c.session);
+    } else if (d.action === 'recu') {
+      if (c.etape !== 'expediee') return reponse({ erreur: 'Action indisponible.' }, 409, origine);
+      passer(c, 'livree', { par: 'client', texte: 'Souvenir bien reçu, confirmé en ligne.' });
+      await ecrire(env, c);
+      envoyerSansBloquer(env, ctx, mailAtelier(env, c, 'recue'), 'atelier-recue-' + c.session);
+    } else return reponse({ erreur: 'Action inconnue.' }, 400, origine);
+    return reponse({ ok: true, suivi: vueClient(c) }, 200, origine);
+  }
+  return null;
+}
+
+/* ---------- Atelier : connexion ---------- */
+
+const COOKIE = 'lignee_atelier';
+function lireCookie(req) {
+  const m = new RegExp('(?:^|;\\s*)' + COOKIE + '=([a-f0-9]{48})').exec(req.headers.get('Cookie') || '');
+  return m ? m[1] : '';
+}
+async function connecte(req, env) {
+  const jeton = lireCookie(req);
+  return jeton ? env.AVIS.get('atelier:' + jeton, 'json') : null;
+}
+
+/* ---------- Atelier : pages ---------- */
+
+const STYLE = `
+:root{--nuit:#1B2A41;--or:#B89B5E;--or-t:#7D6431;--ivoire:#F5F1E8;--blanc:#FBF9F4;--ligne:#D9D0BE;--ardoise:#5B6472;--vert:#2F6B3F;--rouge:#9B3B2E}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ivoire);color:var(--nuit);font:15px/1.55 Inter,'Helvetica Neue',Helvetica,Arial,sans-serif}
+a{color:var(--nuit)}
+header{background:var(--nuit);color:var(--ivoire);padding:14px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header a{color:var(--ivoire);text-decoration:none}
+header .marque{font:500 22px/1 'Cormorant Garamond',Garamond,Georgia,serif;letter-spacing:.12em}
+header .qui{margin-left:auto;font-size:13px;opacity:.8}
+main{max-width:980px;margin:0 auto;padding:22px 16px 70px;display:grid;gap:18px}
+h1{font:500 30px/1.15 'Cormorant Garamond',Garamond,Georgia,serif;margin:0}
+h2{font:500 22px/1.2 'Cormorant Garamond',Garamond,Georgia,serif;margin:0 0 4px}
+.carte{background:var(--blanc);border:1px solid var(--ligne);border-radius:8px;padding:18px;display:grid;gap:10px}
+.carte.or{border-top:3px solid var(--or)}
+.m{color:var(--ardoise);font-size:13px}
+.onglets{display:flex;gap:6px;flex-wrap:wrap}
+.onglets a{padding:7px 12px;border:1px solid var(--ligne);border-radius:999px;text-decoration:none;font-size:13px;background:var(--blanc)}
+.onglets a.actif{background:var(--nuit);color:var(--ivoire);border-color:var(--nuit)}
+.onglets b{font-weight:600;margin-left:4px}
+table.liste{width:100%;border-collapse:collapse;background:var(--blanc);border:1px solid var(--ligne);border-radius:8px;overflow:hidden}
+.liste th,.liste td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--ligne);vertical-align:top}
+.liste th{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--or-t);font-weight:500}
+.liste tr:last-child td{border-bottom:0}
+.liste a.lien{font-weight:600;text-decoration:none}
+.badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;background:var(--ivoire);border:1px solid var(--ligne);white-space:nowrap}
+.badge.alerte{background:#F7E6E2;border-color:#E2B9AF;color:var(--rouge)}
+.badge.ok{background:#E7EFE5;border-color:#BBD2B7;color:var(--vert)}
+.msg{background:#E7EFE5;border-left:3px solid var(--vert);padding:10px 14px;border-radius:4px}
+.err{background:#F7E6E2;border-left:3px solid var(--rouge);padding:10px 14px;border-radius:4px}
+form{display:grid;gap:10px;margin:0}
+label{display:grid;gap:4px;font-size:14px}
+input[type=text],input[type=email],textarea,select{font:inherit;width:100%;border:1px solid #CFC5B1;border-radius:6px;padding:10px;background:var(--ivoire);color:var(--nuit)}
+textarea{min-height:110px}
+.case{display:flex;gap:8px;align-items:flex-start}
+button,.bouton{font:inherit;font-weight:600;border-radius:999px;padding:11px 22px;border:1px solid var(--nuit);background:var(--nuit);color:var(--ivoire);cursor:pointer;justify-self:start;text-decoration:none;display:inline-block}
+button.sec,.bouton.sec{background:transparent;color:var(--nuit)}
+button.danger{background:var(--rouge);border-color:var(--rouge)}
+.grille{display:grid;gap:18px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+@media(max-width:760px){.grille{grid-template-columns:1fr}.liste .cache-mobile{display:none}}
+.frise{display:flex;gap:4px;flex-wrap:wrap}
+.frise span{flex:1 1 0;min-width:90px;padding:8px 6px;text-align:center;font-size:12px;border-radius:6px;background:var(--ivoire);border:1px solid var(--ligne);color:var(--ardoise)}
+.frise span.fait{background:#EFE7D6;color:var(--nuit)}
+.frise span.ici{background:var(--nuit);color:var(--ivoire);border-color:var(--nuit);font-weight:600}
+.journal{display:grid;gap:12px;margin:0;padding:0;list-style:none}
+.journal li{border-left:2px solid var(--ligne);padding:2px 0 2px 12px}
+.journal li.client{border-color:var(--or)}
+.journal li.note{border-color:var(--ardoise);background:#EEF0F2;padding:8px 12px;border-radius:0 6px 6px 0}
+.photos{display:flex;gap:8px;flex-wrap:wrap}
+.photos img{width:130px;height:130px;object-fit:cover;border-radius:6px;border:1px solid var(--ligne)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0}
+dt{color:var(--ardoise);font-size:13px}dd{margin:0}
+details>summary{cursor:pointer;font-weight:600}
+.apercu{display:flex;gap:6px;flex-wrap:wrap}.apercu img{width:70px;height:70px;object-fit:cover;border-radius:4px}
+`;
+function page(titrePage, corps, qui) {
+  return `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>${echap(titrePage)} · Atelier Lignée</title><style>${STYLE}</style></head><body>
+<header><a class="marque" href="/atelier">LIGNÉE</a><span>Atelier</span>${qui ? `<span class="qui">${echap(qui)} · <form method="post" action="/atelier/sortir" style="display:inline"><button class="sec" style="padding:2px 10px;color:var(--ivoire);border-color:var(--ivoire);font-size:12px">Se déconnecter</button></form></span>` : ''}</header>
+<main>${corps}</main></body></html>`;
+}
+
+function pageConnexion(message, erreur) {
+  return page('Connexion', `<h1>Atelier Lignée</h1>
+${message ? `<p class="${erreur ? 'err' : 'msg'}">${echap(message)}</p>` : ''}
+<form method="post" action="/atelier/connexion" class="carte or" style="max-width:460px">
+<p style="margin:0">Saisissez votre adresse : si elle est autorisée, vous recevez un lien de connexion, valable 15 minutes.</p>
+<label>Adresse e-mail<input type="email" name="email" required autocomplete="email" autofocus></label>
+<button>Recevoir mon lien</button>
+</form>`);
+}
+
+const ONGLETS = [['encours', 'En cours'], ...Object.keys(ETAPES).map(e => [e, ETAPES[e].atelier]), ['toutes', 'Toutes']];
+const EN_COURS = ['payee', 'recus', 'proposition', 'confection', 'expediee'];
+export const enAlerte = r => ALERTES[r.e] !== undefined && jours(r.m || r.d) >= ALERTES[r.e];
+
+export function pageListe(liste, onglet, qui, message) {
+  const compte = k => k === 'toutes' ? liste.length : k === 'encours' ? liste.filter(r => EN_COURS.includes(r.e)).length : liste.filter(r => r.e === k).length;
+  const filtre = onglet === 'toutes' ? liste : onglet === 'encours' ? liste.filter(r => EN_COURS.includes(r.e)) : liste.filter(r => r.e === onglet);
+  // En cours : les plus anciennes dans leur étape d'abord ; sinon les plus récentes d'abord.
+  filtre.sort((a, b) => onglet === 'encours' ? String(a.m || a.d).localeCompare(String(b.m || b.d)) : String(b.d).localeCompare(String(a.d)));
+  const alertes = liste.filter(r => enAlerte(r)).length;
+  const lignes = filtre.map(r => `<tr>
+<td><a class="lien" href="/atelier/commande?c=${encodeURIComponent(r.session)}">${echap(r.n)}</a><div class="m">${echap(dateFr(r.d))}</div></td>
+<td>${echap(NOMS[r.o] || 'Souvenir')}${r.q > 1 ? ' × ' + r.q : ''}<div class="m">${echap(r.nom)}</div></td>
+<td><span class="badge${enAlerte(r) ? ' alerte' : r.e === 'livree' ? ' ok' : ''}">${echap((ETAPES[r.e] || {}).atelier || r.e)}</span><div class="m">depuis ${jours(r.m || r.d)} j${enAlerte(r) ? ' · à surveiller' : ''}</div></td>
+<td class="cache-mobile">${euros(r.t)}</td></tr>`).join('');
+  return page('Commandes', `<div style="display:flex;gap:12px;align-items:end;flex-wrap:wrap"><h1>Commandes</h1>${alertes ? `<span class="badge alerte">${alertes} à surveiller</span>` : ''}
+<form method="post" action="/atelier/synchro" style="margin-left:auto"><button class="sec" title="Ajoute les commandes payées des 90 derniers jours qui ne sont pas encore dans l'atelier (aucun e-mail envoyé)">Récupérer les commandes Stripe</button></form></div>
+${message ? `<p class="msg">${echap(message)}</p>` : ''}
+<nav class="onglets">${ONGLETS.filter(([k]) => ['encours', 'toutes'].includes(k) || compte(k)).map(([k, n]) => `<a href="/atelier?vue=${k}" class="${k === onglet ? 'actif' : ''}">${echap(n)}<b>${compte(k)}</b></a>`).join('')}</nav>
+${filtre.length ? `<table class="liste"><thead><tr><th>Commande</th><th>Souvenir</th><th>Étape</th><th class="cache-mobile">Total</th></tr></thead><tbody>${lignes}</tbody></table>` : '<p class="carte m">Aucune commande ici pour le moment.</p>'}
+<p class="m">Une commande est « à surveiller » au-delà de : ${Object.entries(ALERTES).map(([e, j]) => `${ETAPES[e].atelier.toLowerCase()} ${j} j`).join(' · ')}.</p>`, qui);
+}
+
+/* Formulaire d'action avec message, photos et choix de prévenir le client. */
+function formAction(c, action, libelle, opts = {}) {
+  return `<form method="post" action="/atelier/action" enctype="multipart/form-data" class="carte${opts.or ? ' or' : ''}" data-photos>
+<input type="hidden" name="c" value="${echap(c.session)}"><input type="hidden" name="action" value="${action}">
+<h2>${echap(opts.titre || libelle)}</h2>${opts.aide ? `<p class="m" style="margin:0">${opts.aide}</p>` : ''}
+${opts.avant || ''}
+${opts.message === false ? '' : `<label>${echap(opts.labelMessage || 'Message au client (facultatif)')}<textarea name="message" ${opts.requis ? 'required' : ''} placeholder="${echap(opts.placeholder || '')}"></textarea></label>`}
+${opts.photos === false ? '' : `<label>Photos (facultatif, 6 au plus)<input type="file" name="photo" accept="image/*" multiple></label><div class="apercu"></div>`}
+${opts.prevenir === false ? '' : `<label class="case"><input type="checkbox" name="prevenir" value="oui" checked> Envoyer l'e-mail au client</label>`}
+<button${opts.danger ? ' class="danger"' : ''}>${echap(libelle)}</button></form>`;
+}
+
+export function pageCommande(c, qui, message, erreur) {
+  const idx = PARCOURS.indexOf(c.etape);
+  const frise = c.etape === 'annulee' ? `<div class="frise"><span class="ici">Annulée</span></div>`
+    : `<div class="frise">${PARCOURS.map((e, i) => `<span class="${i < idx ? 'fait' : i === idx ? 'ici' : ''}">${echap(ETAPES[e].atelier === 'Vêtements attendus' ? 'Payée' : ETAPES[e].client)}</span>`).join('')}</div>`;
+  const lignes = c.lignes.map(l => `${echap(l.libelle)}${l.quantite > 1 ? ' × ' + l.quantite : ''} · ${euros(l.montant)}`).join('<br>');
+  const actions = [];
+  if (c.etape === 'payee') actions.push(formAction(c, 'recus', 'Vêtements reçus', { or: true, aide: 'Le client reçoit « Nous avons bien reçu ses vêtements », avec vos photos. Une photo des vêtements à l’arrivée rassure beaucoup.', placeholder: 'Le pull bleu et la chemise à carreaux sont bien arrivés, en parfait état.' }));
+  if (['recus', 'proposition'].includes(c.etape)) actions.push(formAction(c, 'proposition', c.etape === 'proposition' ? 'Envoyer une nouvelle proposition' : 'Envoyer la proposition', { or: c.etape === 'recus', requis: true, labelMessage: 'Votre proposition (obligatoire)', aide: 'Le client la voit sur sa page de suivi avec deux boutons : « Je valide » (la commande passe en confection, vous êtes prévenu) ou « Je souhaite changer quelque chose ».', placeholder: 'Le corps dans son pull bleu, les oreilles et la patte dans la chemise à carreaux, avec la poche sur le ventre. Nous gardons le bouton du col.' }));
+  if (c.etape === 'proposition') actions.push(formAction(c, 'valider', 'Le client a donné son accord', { aide: 'Si le client a validé par téléphone ou par e-mail. La commande passe en confection et le client reçoit la confirmation.', photos: false, labelMessage: 'Note ajoutée à l’e-mail (facultatif)' }));
+  if (['recus', 'proposition', 'confection'].includes(c.etape)) actions.push(formAction(c, 'nouvelles', 'Envoyer des nouvelles', { or: c.etape === 'confection', aide: 'Photos de la confection, sans changer d’étape.', placeholder: 'Le corps est assemblé, voici les premières photos.' }));
+  if (c.etape === 'confection') actions.push(formAction(c, 'expedier', 'Marquer expédiée', {
+    avant: `<label>Transporteur<select name="transporteur">${Object.entries(TRANSPORTEURS).map(([k, v]) => `<option value="${k}">${echap(v[0])}</option>`).join('')}</select></label>
+<label>Numéro de suivi<input type="text" name="suivi" autocomplete="off"></label>
+<label>Lien de suivi (seulement pour « Autre transporteur »)<input type="text" name="lien" placeholder="https://…"></label>`,
+    aide: 'Le client reçoit le numéro et le lien de suivi.' }));
+  if (c.etape === 'expediee') actions.push(formAction(c, 'livrer', 'Marquer livrée', { message: false, photos: false, prevenir: false, aide: 'Le client peut aussi le confirmer lui-même depuis sa page. L’invitation à donner son avis part quelques jours après.' }));
+  if (ANNULABLE_ATELIER.includes(c.etape)) actions.push(`<details class="carte"><summary>Annuler la commande</summary>${formAction(c, 'annuler', 'Annuler la commande', {
+    danger: true, photos: false, titre: 'Annuler',
+    avant: `<label class="case"><input type="checkbox" name="rembourser" value="oui" checked> Rembourser intégralement (${euros(c.total)}) par Stripe</label><label class="case"><input type="checkbox" name="confirmer" value="oui" required> Je confirme l’annulation</label>`,
+    aide: 'Le client est prévenu par e-mail. Si ses vêtements sont à l’atelier, pensez à les lui renvoyer.' })}</details>`);
+  actions.push(`<details class="carte"><summary>Note privée ou correction d’étape</summary>
+<form method="post" action="/atelier/action" enctype="multipart/form-data"><input type="hidden" name="c" value="${echap(c.session)}"><input type="hidden" name="action" value="note">
+<label>Note privée (jamais montrée au client)<textarea name="message" required></textarea></label><button class="sec">Ajouter la note</button></form>
+<form method="post" action="/atelier/action" enctype="multipart/form-data"><input type="hidden" name="c" value="${echap(c.session)}"><input type="hidden" name="action" value="corriger">
+<label>Corriger l’étape, sans e-mail (commande ancienne, erreur de clic)<select name="etape">${[...PARCOURS, 'annulee'].map(e => `<option value="${e}"${e === c.etape ? ' selected' : ''}>${echap(ETAPES[e].client)}</option>`).join('')}</select></label><button class="sec">Corriger</button></form></details>`);
+
+  const journal = [...c.journal].reverse().map(e => `<li class="${e.type === 'note' ? 'note' : e.par === 'client' ? 'client' : ''}">
+<div class="m">${echap(dateFr(e.date, true))} · ${e.type === 'note' ? 'note privée' : e.par === 'client' ? 'le client' : e.par === 'systeme' ? 'automatique' : echap(e.par || 'atelier')}${e.etape ? ` · <b>${echap(ETAPES[e.etape].client)}</b>` : ''}${e.mail === false ? ' · sans e-mail' : ''}</div>
+${e.titre ? `<strong>${echap(e.titre)}</strong>` : ''}${e.texte ? `<div style="white-space:pre-line">${echap(e.texte)}</div>` : ''}
+${(e.photos || []).length ? `<div class="photos">${e.photos.map(id => `<a href="${lienPhoto(c.session, id)}" target="_blank"><img src="${lienPhoto(c.session, id)}" alt="" loading="lazy"></a>`).join('')}</div>` : ''}</li>`).join('');
+
+  return page(c.numero, `<p class="m" style="margin:0"><a href="/atelier">← Toutes les commandes</a></p>
+<div style="display:flex;gap:12px;align-items:end;flex-wrap:wrap"><h1>${echap(c.numero)} · ${echap(c.objetNom)}${c.quantite > 1 ? ' × ' + c.quantite : ''}</h1><span class="badge${c.etape === 'annulee' ? ' alerte' : ''}">${echap(ETAPES[c.etape].client)} depuis ${jours(c.depuis)} j</span></div>
+${message ? `<p class="${erreur ? 'err' : 'msg'}">${echap(message)}</p>` : ''}
+${frise}
+<div class="grille"><div style="display:grid;gap:18px;align-content:start">
+<div class="carte"><h2>Commande</h2><dl>
+<dt>Payée le</dt><dd>${echap(dateFr(c.date, true))}</dd>
+<dt>Articles</dt><dd>${lignes}</dd>
+<dt>Total</dt><dd><b>${euros(c.total)}</b>${c.remboursement ? ` · <span class="badge alerte">remboursé ${euros(c.remboursement.montant)}</span>` : ''}</dd>
+<dt>Retour</dt><dd>${c.livraison === 'domicile' ? 'à domicile' : 'en point relais'}</dd>
+${c.choix.map(x => `<dt>${echap(x[0])}</dt><dd style="white-space:pre-line">${echap(x[1])}</dd>`).join('')}
+${c.expedition ? `<dt>Expédition</dt><dd>${echap((TRANSPORTEURS[c.expedition.transporteur] || [c.expedition.transporteur])[0])} ${echap(c.expedition.numero || '')}${c.expedition.lien ? ` · <a href="${echap(c.expedition.lien)}" target="_blank">suivre</a>` : ''}</dd>` : ''}
+</dl></div>
+<div class="carte"><h2>Client</h2><dl>
+<dt>Nom</dt><dd>${echap(c.nom || '—')}</dd>
+<dt>E-mail</dt><dd><a href="mailto:${echap(c.email)}?subject=${encodeURIComponent('Votre commande ' + c.numero)}">${echap(c.email)}</a></dd>
+${c.telephone ? `<dt>Téléphone</dt><dd><a href="tel:${echap(c.telephone)}">${echap(c.telephone)}</a></dd>` : ''}
+${c.adresse ? `<dt>Adresse</dt><dd>${echap(c.adresse)}</dd>` : ''}
+</dl><p class="m" style="margin:0"><a href="${lienSuivi(c.session)}" target="_blank">Voir sa page de suivi</a> · <a href="https://dashboard.stripe.com/${c.session.startsWith('cs_test_') ? 'test/' : ''}payments/${echap(c.paiement)}" target="_blank">Paiement dans Stripe</a></p></div>
+<div class="carte"><h2>Historique</h2><ul class="journal">${journal}</ul></div>
+</div><div style="display:grid;gap:18px;align-content:start">${actions.join('')}</div></div>
+<script>
+/* Photos réduites dans le navigateur (1600 px, JPEG) avant l'envoi : rapide même en 4G. */
+document.querySelectorAll('form[data-photos]').forEach(function(f){
+  var champ=f.querySelector('input[type=file]'),apercu=f.querySelector('.apercu');if(!champ)return;
+  champ.addEventListener('change',function(){
+    f.querySelectorAll('input[name=photo_data]').forEach(function(x){x.remove();});apercu.innerHTML='';
+    [].slice.call(champ.files,0,6).forEach(function(fi){
+      var img=new Image(),u=URL.createObjectURL(fi);
+      img.onload=function(){var k=Math.min(1,1600/Math.max(img.width,img.height)),cv=document.createElement('canvas');cv.width=Math.round(img.width*k);cv.height=Math.round(img.height*k);
+        cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);var dURL=cv.toDataURL('image/jpeg',.82),h=document.createElement('input');h.type='hidden';h.name='photo_data';h.value=dURL;f.appendChild(h);
+        var v=new Image();v.src=dURL;apercu.appendChild(v);URL.revokeObjectURL(u);};
+      img.src=u;});
+  });
+  f.addEventListener('submit',function(){if(f.querySelector('input[name=photo_data]'))champ.disabled=true;var b=f.querySelector('button');if(b){b.disabled=true;b.textContent='Envoi…';}});
+});
+</script>`, qui);
+}
+
+/* ---------- Atelier : actions ---------- */
+
+export async function actionAtelier(env, ctx, stripe, c, champs, photos, qui) {
+  const action = champs.action;
+  const message = propre(champs.message, 3000);
+  const prevenir = champs.prevenir === 'oui';
+  const ids = [];
+  for (const ph of photos.slice(0, 6)) { const id = await enregistrerPhoto(env, c.session, ph); if (id) ids.push(id); }
+  const entree = { par: qui, texte: message, photos: ids, mail: prevenir };
+  let mail = null, retour = '';
+  const exiger = (etapes, nom) => { if (!etapes.includes(c.etape)) throw new Error(`Action « ${nom} » impossible à l’étape « ${ETAPES[c.etape].client} ».`); };
+  if (action === 'recus') {
+    exiger(['payee'], 'Vêtements reçus');
+    passer(c, 'recus', entree); mail = 'recus'; retour = 'Vêtements reçus enregistrés.';
+  } else if (action === 'proposition') {
+    exiger(['recus', 'proposition'], 'Proposition');
+    if (message.length < 10) throw new Error('Écrivez la proposition (quelques lignes).');
+    passer(c, 'proposition', entree); mail = 'proposition'; retour = 'Proposition envoyée. Vous serez prévenu de la réponse du client.';
+  } else if (action === 'valider') {
+    exiger(['proposition'], 'Accord du client');
+    passer(c, 'confection', { ...entree, texte: 'Accord du client enregistré par l’atelier.' + (message ? '\n' + message : '') }); mail = 'confection'; retour = 'Commande passée en confection.';
+  } else if (action === 'nouvelles') {
+    exiger(['recus', 'proposition', 'confection'], 'Nouvelles');
+    if (!message && !ids.length) throw new Error('Ajoutez un message ou une photo.');
+    passer(c, null, { type: 'nouvelles', ...entree }); mail = 'nouvelles'; retour = 'Nouvelles envoyées.';
+  } else if (action === 'expedier') {
+    exiger(['confection'], 'Expédiée');
+    const tr = TRANSPORTEURS[champs.transporteur] ? champs.transporteur : 'autre';
+    const numero = propre(champs.suivi, 60).replace(/\s+/g, '');
+    let lien = propre(champs.lien, 400);
+    if (lien && !/^https:\/\/[^\s"<>]+$/.test(lien)) throw new Error('Le lien de suivi doit commencer par https://');
+    if (!lien && numero) lien = TRANSPORTEURS[tr][1](numero);
+    c.expedition = { transporteur: tr, numero, lien, date: new Date().toISOString() };
+    passer(c, 'expediee', { ...entree, texte: [`Expédiée${tr !== 'autre' ? ' par ' + TRANSPORTEURS[tr][0] : ''}${numero ? ', suivi ' + numero : ''}.`, message].filter(Boolean).join('\n') });
+    mail = 'expediee'; retour = 'Expédition enregistrée.';
+  } else if (action === 'livrer') {
+    exiger(['expediee'], 'Livrée');
+    passer(c, 'livree', { par: qui, texte: 'Livraison confirmée par l’atelier.' }); retour = 'Commande marquée livrée.';
+  } else if (action === 'annuler') {
+    exiger(ANNULABLE_ATELIER, 'Annuler');
+    if (champs.confirmer !== 'oui') throw new Error('Cochez la confirmation pour annuler.');
+    if (champs.rembourser === 'oui') await rembourser(env, stripe, c);
+    passer(c, 'annulee', { ...entree, texte: ['Commande annulée' + (c.remboursement ? `, remboursement de ${euros(c.remboursement.montant)} lancé.` : '.'), message].filter(Boolean).join('\n') });
+    mail = 'annulee'; retour = 'Commande annulée' + (c.remboursement ? ' et remboursée.' : '.');
+  } else if (action === 'note') {
+    if (!message) throw new Error('La note est vide.');
+    passer(c, null, { type: 'note', par: qui, texte: message }); retour = 'Note ajoutée.';
+  } else if (action === 'corriger') {
+    if (!ETAPES[champs.etape]) throw new Error('Étape inconnue.');
+    passer(c, champs.etape, { par: qui, texte: 'Étape corrigée dans l’atelier (sans e-mail).', mail: false }); retour = 'Étape corrigée.';
+  } else throw new Error('Action inconnue.');
+  await ecrire(env, c);
+  if (mail && prevenir && c.email) {
+    const m = mailClient(c, mail, { texte: message, photos: ids });
+    await envoyerMail(env, m, `suivi-${mail}-${c.session}-${c.journal.length}`).catch(e => { retour += ' Attention : l’e-mail au client n’est pas parti (' + e.message.slice(0, 80) + ').'; });
+    if (!env.RESEND_API_KEY) retour += ' (Aucun e-mail : clé Resend absente.)';
+  }
+  return retour;
+}
+
+/* Ajoute les commandes payées des 90 derniers jours absentes de l'atelier (sans e-mail). */
+export async function synchroniser(env, stripe) {
+  const debut = Math.floor(Date.now() / 1000) - 90 * 86400;
+  let ajoutees = 0, apres = null;
+  for (let pageN = 0; pageN < 20; pageN++) {
+    const r = await stripe(env, 'GET', `checkout/sessions?limit=100&status=complete&created[gte]=${debut}` + (apres ? '&starting_after=' + apres : ''));
+    for (const s of r.data) {
+      if (!String(s.client_reference_id || '').startsWith('LS-') || !['paid', 'no_payment_required'].includes(s.payment_status)) continue;
+      if (await env.AVIS.get(cle(s.id))) continue;
+      s.line_items = await stripe(env, 'GET', `checkout/sessions/${s.id}/line_items?limit=100`).catch(() => null);
+      const c = depuisSession(s);
+      c.journal[0].texte = 'Commande payée (ajoutée depuis Stripe : vérifiez son étape).';
+      await ecrire(env, c);
+      ajoutees++;
+    }
+    if (!r.has_more || !r.data.length) break;
+    apres = r.data[r.data.length - 1].id;
+  }
+  return ajoutees;
+}
+
+/* ---------- Atelier : routes ---------- */
+
+function redirection(lieu, cookie) {
+  const h = new Headers({ Location: lieu, 'Cache-Control': 'no-store' });
+  if (cookie) h.append('Set-Cookie', cookie);
+  return new Response(null, { status: 303, headers: h });
+}
+
+async function routeAtelier(req, env, ctx, url, outils) {
+  const { pageHtml, stripe } = outils;
+  // Formulaires de l'atelier : uniquement depuis l'atelier lui-même.
+  if (req.method === 'POST') {
+    const o = req.headers.get('Origin');
+    if (o && o !== url.origin) return pageHtml(page('Refusé', '<p class="err">Origine refusée.</p>'), 403);
+  }
+  if (url.pathname === '/atelier/connexion' && req.method === 'POST') {
+    const f = Object.fromEntries(await req.formData());
+    const email = String(f.email || '').trim().toLowerCase();
+    const dire = 'Si cette adresse est autorisée, un lien de connexion vient de lui être envoyé (valable 15 minutes). Pensez à regarder les indésirables.';
+    if (adressesAtelier(env).includes(email) && !(await env.AVIS.get('connexion-limite:' + email))) {
+      const jeton = aleatoire(24);
+      await env.AVIS.put('connexion:' + jeton, JSON.stringify({ email }), { expirationTtl: 900 });
+      await env.AVIS.put('connexion-limite:' + email, '1', { expirationTtl: 60 });
+      const lien = `${url.origin}/atelier/entrer?t=${jeton}`;
+      await envoyerMail(env, {
+        to: [email], subject: 'Votre lien de connexion à l’atelier · Lignée', tag: 'atelier_connexion',
+        html: gabarit('Connexion à l’atelier', 'Lien valable 15 minutes.', surtitre('Atelier Lignée') + titre('Votre lien de connexion') + p('Il est valable 15 minutes et ne sert qu’une fois. Ne le transférez pas.') + bouton(lien, 'Ouvrir l’atelier') + p('<span style="font-size:13px;">Vous n’avez rien demandé&nbsp;? Ignorez cet e-mail.</span>', 0)),
+        text: `Votre lien de connexion à l’atelier Lignée (15 minutes, usage unique) :\n${lien}\n\nVous n’avez rien demandé ? Ignorez cet e-mail.`
+      }, 'connexion-' + jeton).catch(e => console.error('connexion atelier', e.message));
+    }
+    return pageHtml(pageConnexion(dire));
+  }
+  // Le lien de l'e-mail affiche un bouton : un logiciel qui ouvre les liens à l'avance ne consomme pas le jeton.
+  if (url.pathname === '/atelier/entrer') {
+    const jeton = req.method === 'POST' ? String((Object.fromEntries(await req.formData())).t || '') : url.searchParams.get('t') || '';
+    if (!/^[a-f0-9]{48}$/.test(jeton)) return pageHtml(pageConnexion('Lien invalide.', true), 400);
+    if (req.method !== 'POST') return pageHtml(page('Connexion', `<form method="post" class="carte or" style="max-width:460px"><h1>Atelier Lignée</h1><input type="hidden" name="t" value="${jeton}"><button>Ouvrir l’atelier</button></form>`));
+    const d = await env.AVIS.get('connexion:' + jeton, 'json');
+    if (!d) return pageHtml(pageConnexion('Ce lien a expiré ou a déjà servi. Demandez-en un nouveau.', true), 400);
+    await env.AVIS.delete('connexion:' + jeton);
+    const session = aleatoire(24);
+    await env.AVIS.put('atelier:' + session, JSON.stringify({ email: d.email, date: new Date().toISOString() }), { expirationTtl: 30 * 86400 });
+    return redirection('/atelier', `${COOKIE}=${session}; Path=/atelier; HttpOnly; Secure; SameSite=Lax; Max-Age=${30 * 86400}`);
+  }
+  const moi = await connecte(req, env);
+  if (!moi) {
+    if (req.method === 'GET' && url.pathname === '/atelier') return pageHtml(pageConnexion());
+    return redirection('/atelier');
+  }
+  const qui = moi.email;
+  if (url.pathname === '/atelier/sortir' && req.method === 'POST') {
+    await env.AVIS.delete('atelier:' + lireCookie(req));
+    return redirection('/atelier', `${COOKIE}=; Path=/atelier; HttpOnly; Secure; SameSite=Lax; Max-Age=0`);
+  }
+  if (url.pathname === '/atelier' && req.method === 'GET') {
+    const vue = ONGLETS.some(([k]) => k === url.searchParams.get('vue')) ? url.searchParams.get('vue') : 'encours';
+    return pageHtml(pageListe(await lister(env), vue, qui, url.searchParams.get('ok') || ''));
+  }
+  if (url.pathname === '/atelier/synchro' && req.method === 'POST') {
+    const n = await synchroniser(env, stripe);
+    return redirection('/atelier?ok=' + encodeURIComponent(n ? `${n} commande${n > 1 ? 's' : ''} ajoutée${n > 1 ? 's' : ''} depuis Stripe : vérifiez leur étape.` : 'Aucune commande manquante.'));
+  }
+  if (url.pathname === '/atelier/commande' && req.method === 'GET') {
+    const c = await lire(env, url.searchParams.get('c'));
+    if (!c) return pageHtml(page('Introuvable', '<p class="err">Commande introuvable.</p><p><a href="/atelier">← Toutes les commandes</a></p>', qui), 404);
+    return pageHtml(pageCommande(c, qui, url.searchParams.get('ok') || url.searchParams.get('err') || '', !!url.searchParams.get('err')));
+  }
+  if (url.pathname === '/atelier/action' && req.method === 'POST') {
+    const form = await req.formData();
+    const champs = {};
+    for (const [k, v] of form.entries()) if (typeof v === 'string' && k !== 'photo_data') champs[k] = v;
+    const photos = [...form.getAll('photo_data'), ...form.getAll('photo').filter(v => typeof v !== 'string')];
+    const c = await lire(env, champs.c);
+    if (!c) return redirection('/atelier');
+    const retour = `/atelier/commande?c=${encodeURIComponent(c.session)}`;
+    try {
+      return redirection(retour + '&ok=' + encodeURIComponent(await actionAtelier(env, ctx, stripe, c, champs, photos, qui)));
+    } catch (e) {
+      return redirection(retour + '&err=' + encodeURIComponent(e.message));
+    }
+  }
+  return null;
+}
+
+export async function route(req, env, ctx, url, outils) {
+  if (url.pathname === '/suivi' || url.pathname.startsWith('/suivi/')) {
+    if (!env.AVIS) return outils.reponse({ erreur: 'Suivi indisponible' }, 503, outils.origine);
+    return routeSuivi(req, env, ctx, url, outils);
+  }
+  if (url.pathname === '/atelier' || url.pathname.startsWith('/atelier/')) {
+    if (!env.AVIS) return outils.pageHtml('<p>Atelier indisponible.</p>', 503);
+    return routeAtelier(req, env, ctx, url, outils);
+  }
+  return null;
+}
