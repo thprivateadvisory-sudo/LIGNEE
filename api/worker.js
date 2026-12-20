@@ -24,8 +24,10 @@ const VERSION_STRIPE = '2026-10-28.endive'; // même série que js.stripe.com/en
 // options : choix proposés sur la page, avec leur supplément par pièce.
 // Retour à domicile : +5 € par commande (point relais inclus).
 const PRODUITS = {
+  // Modèles du carnet « Choisir son doudou » : même prix pour tous (le modèle n'est pas facturé à part).
   doudou:  { nom: 'Doudou souvenir', premier: 9900, suivant: 7900,
-             options: { taille: { petit: ['petit, environ 25 cm', 0], grand: ['grand, environ 35 cm', 1000] } } },
+             options: { modele: { ours: ['L’Ours', 0], lapin: ['Le Lapin', 0], chat: ['Le Chat', 0], plat: ['Le Doudou plat', 0], coeur: ['Le Cœur', 0], idee: ['Votre idée', 0] },
+                        taille: { petit: ['petit, environ 25 cm', 0], grand: ['grand, environ 35 cm', 1000] } } },
   coussin: { nom: 'Coussin souvenir', premier: 6900, suivant: 5500,
              options: { taille: { petit: ['40 × 40 cm', 0], grand: ['50 × 50 cm', 1000] } } },
   cadre:   { nom: 'Cadre tissu et photo', premier: 6900, suivant: 6900, options: {} },
@@ -42,6 +44,8 @@ const QUANTITE_MAX = 20;
 export function choix(p, demande) {
   const res = {};
   for (const [cle, valeurs] of Object.entries(p.options)) {
+    // Le modèle n'a pas de valeur par défaut : non choisi, il est décidé avec le client.
+    if (cle === 'modele' && !(demande && Object.prototype.hasOwnProperty.call(valeurs, demande[cle]))) continue;
     const v = demande && Object.prototype.hasOwnProperty.call(valeurs, demande[cle]) ? demande[cle] : Object.keys(valeurs)[0];
     res[cle] = { valeur: v, libelle: valeurs[v][0], plus: valeurs[v][1] };
   }
@@ -192,6 +196,24 @@ async function stripe(env, methode, chemin, params) {
 }
 const court = (s, n) => String(s || '').trim().slice(0, n);
 
+/* Personnalisation saisie par le client (tout est facultatif, confirmé avec lui avant la coupe).
+   Gardée dans la commande Stripe (métadonnées, 500 caractères max par champ). */
+export const PERSO = {
+  idee: 'Son idée',
+  corps: 'Vêtement pour le corps',
+  details: 'Vêtement pour les détails',
+  broderie: 'Prénom ou date brodés',
+  garder: 'Ce qu’il veut garder, précisions'
+};
+export function perso(d) {
+  const res = {};
+  for (const cle of Object.keys(PERSO)) {
+    const v = String((d && d[cle]) || '').replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, 450);
+    if (v) res['perso_' + cle] = v;
+  }
+  return res;
+}
+
 export function parametresSession(d) {
   const p = PRODUITS[d.p];
   if (!p) throw new Error('Objet inconnu');
@@ -212,7 +234,7 @@ export function parametresSession(d) {
   if (p.premier !== p.suivant && q > 1) lignes.push(ligne(`${nom}, pièce${q > 2 ? 's' : ''} suivante${q > 2 ? 's' : ''}`, p.suivant + plus, q - 1));
   if (livraison === 'domicile') lignes.push(ligne('Retour à domicile', RETOUR_DOMICILE, 1));
   const numero = court(d.numero, 40);
-  const meta = { numero, objet: d.p, quantite: String(q), livraison, options: court(libelles.join(', '), 200) };
+  const meta = { numero, objet: d.p, quantite: String(q), livraison, options: court(libelles.join(', '), 200), ...perso(d.perso) };
   for (const [cle, o] of Object.entries(ch)) meta[cle] = o.valeur;
   return {
     mode: 'payment',
@@ -228,6 +250,36 @@ export function parametresSession(d) {
   };
 }
 
+/* Facture Stripe de la commande (créée automatiquement au paiement : invoice_creation).
+   Renvoie son numéro, son lien en ligne et le PDF (base64) à joindre à l'e-mail.
+   La facture peut arriver quelques secondes après le paiement : on la redemande jusqu'à 3 fois. */
+export async function facture(env, s) {
+  let id = s.invoice;
+  for (let i = 0; !id && i < 3; i++) {
+    await new Promise(r => setTimeout(r, 2000));
+    id = (await stripe(env, 'GET', 'checkout/sessions/' + s.id)).invoice;
+  }
+  if (!id) return {};
+  let f = await stripe(env, 'GET', 'invoices/' + (typeof id === 'string' ? id : id.id));
+  for (let i = 0; !f.invoice_pdf && i < 3; i++) {
+    await new Promise(r => setTimeout(r, 2000));
+    f = await stripe(env, 'GET', 'invoices/' + f.id);
+  }
+  const res = { numero: f.number || '', lien: f.hosted_invoice_url || '' };
+  if (f.invoice_pdf) {
+    try {
+      const r = await fetch(f.invoice_pdf);
+      const b = new Uint8Array(await r.arrayBuffer());
+      if (r.ok && b.length > 500 && b.length < 5e6) {
+        let bin = '';
+        for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+        res.pdf = btoa(bin);
+      }
+    } catch (e) { console.error('facture pdf', f.id, e.message); }
+  }
+  return res;
+}
+
 /* E-mail de confirmation d'une commande Lignée payée. Relit toujours la session chez Stripe :
    un appel extérieur ne peut donc rien envoyer pour une commande qui n'existe pas ou n'est pas payée. */
 export async function confirmer(env, id) {
@@ -238,8 +290,10 @@ export async function confirmer(env, id) {
   if (s.status !== 'complete' || !['paid', 'no_payment_required'].includes(s.payment_status)) return 'non payée';
   const c = commande(s);
   if (!c.email) return 'sans e-mail';
+  // Sans facture (retard ou erreur Stripe), l'e-mail part quand même.
+  c.facture = await facture(env, s).catch(e => { console.error('facture', s.id, e.message); return {}; });
   await envoyer(env, c, 'confirmation-' + s.id);
-  return 'envoyé';
+  return 'envoyé' + (c.facture.pdf ? ' avec facture' : ' sans facture');
 }
 
 export default {
@@ -260,6 +314,21 @@ export default {
         const d = await req.json();
         const s = await stripe(env, 'POST', 'checkout/sessions', parametresSession(d));
         return reponse({ clientSecret: s.client_secret }, 200, origine);
+      }
+      // Personnalisation saisie après la préparation du paiement : ajoutée à la commande encore ouverte.
+      if (url.pathname === '/session/perso' && req.method === 'POST') {
+        if (!origineAdmise(origine)) return reponse({ erreur: 'Origine refusée' }, 403, origine);
+        const d = await req.json().catch(() => ({}));
+        if (!/^cs_(live|test)_[A-Za-z0-9]+$/.test(d.id || '')) return reponse({ erreur: 'Identifiant invalide' }, 400, origine);
+        const s = await stripe(env, 'GET', 'checkout/sessions/' + d.id);
+        if (!String(s.client_reference_id || '').startsWith('LS-') || s.status !== 'open') return reponse({ erreur: 'Commande close' }, 409, origine);
+        const nouveau = perso(d.perso), meta = {};
+        for (const cle of Object.keys(PERSO)) meta['perso_' + cle] = nouveau['perso_' + cle] || '';
+        // Stripe efface une clé envoyée vide : encoder() saute les '' ; on les envoie donc explicitement.
+        const corps = Object.entries(meta).map(([k, v]) => encodeURIComponent(`metadata[${k}]`) + '=' + encodeURIComponent(v)).join('&');
+        const r = await fetch('https://api.stripe.com/v1/checkout/sessions/' + d.id, { method: 'POST', headers: { 'Authorization': 'Bearer ' + env.STRIPE_SECRET_KEY, 'Stripe-Version': VERSION_STRIPE, 'Content-Type': 'application/x-www-form-urlencoded' }, body: corps });
+        if (!r.ok) return reponse({ erreur: 'Stripe ' + r.status }, 502, origine);
+        return reponse({ ok: true }, 200, origine);
       }
       // Webhook Stripe : checkout.session.completed (et paiement différé réussi).
       if (url.pathname === '/stripe' && req.method === 'POST') {
@@ -287,7 +356,8 @@ export default {
           nom: s.customer_details && s.customer_details.name,
           numero: s.client_reference_id,
           objet: s.metadata && s.metadata.objet, quantite: s.metadata && s.metadata.quantite,
-          options: s.metadata && s.metadata.options, livraison: s.metadata && s.metadata.livraison
+          options: s.metadata && s.metadata.options, livraison: s.metadata && s.metadata.livraison,
+          perso: Object.fromEntries(Object.entries(s.metadata || {}).filter(([k]) => k.startsWith('perso_')).map(([k, v]) => [PERSO[k.slice(6)] || k, v]))
         }, 200, origine);
       }
       return reponse({ erreur: 'Introuvable' }, 404, origine);

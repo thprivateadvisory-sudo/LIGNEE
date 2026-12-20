@@ -1,4 +1,5 @@
-/* Lignée · e-mail « Merci pour votre commande », envoyé au client dès que son paiement est validé.
+/* Lignée · e-mail « Merci pour votre commande », envoyé au client dès que son paiement est validé,
+   avec sa facture Stripe en PDF jointe, le modèle choisi et la suite en 5 étapes.
    Envoi par Resend (https://resend.com), secret attendu : RESEND_API_KEY.
    Expéditeur : commande@maison-lignee.fr (domaine à vérifier dans Resend). Les réponses du client
    arrivent sur contact@maison-lignee.fr. */
@@ -24,6 +25,16 @@ export function prenom(nom) {
   return p.charAt(0).toUpperCase() + p.slice(1).toLowerCase();
 }
 
+const MODELES = { ours: 'L’Ours', lapin: 'Le Lapin', chat: 'Le Chat', plat: 'Le Doudou plat', coeur: 'Le Cœur', idee: 'Votre idée' };
+const PERSO = [['idee', 'Votre idée'], ['corps', 'Vêtement pour le corps'], ['details', 'Vêtement pour les détails'], ['broderie', 'Prénom ou date brodés'], ['garder', 'Ce que vous voulez garder']];
+/* Ce que le client a choisi sur la page (modèle et personnalisation), dans l'ordre du carnet. */
+export function choixClient(m) {
+  const res = [];
+  if (MODELES[m.modele]) res.push(['Modèle', MODELES[m.modele]]);
+  for (const [cle, nom] of PERSO) if (m['perso_' + cle]) res.push([nom, m['perso_' + cle]]);
+  return res;
+}
+
 /* Données utiles d'une session Stripe Checkout (avec line_items). */
 export function commande(s) {
   const m = s.metadata || {};
@@ -38,13 +49,15 @@ export function commande(s) {
     prenom: prenom(s.customer_details && s.customer_details.name),
     total: s.amount_total,
     relais: m.livraison !== 'domicile',
-    lignes
+    lignes,
+    choix: choixClient(m)
   };
 }
 
 const ETAPES = [
   ['Nous vous écrivons', 'Sous 24 h ouvrées : l’adresse pour nous confier ses vêtements et le délai de confection.'],
   ['Vous nous confiez ses vêtements', 'Par envoi suivi (Colissimo ou point relais), avec notre guide d’envoi. Nous vous envoyons une photo dès leur arrivée.'],
+  ['Nous validons ensemble', 'Le modèle, les tissus et la broderie : nous vous disons ce qui sera utilisé avant toute coupe.'],
   ['Nous cousons à la main', 'Des photos vous sont envoyées pendant la confection.'],
   ['Vous le recevez', 'Avec les tissus restants et une carte signée.']
 ];
@@ -63,7 +76,9 @@ export function texte(c) {
     ...c.lignes.map(l => `${l.libelle}${l.quantite > 1 ? ' × ' + l.quantite : ''} : ${euros(l.montant)}`),
     ...(c.relais ? ['Retour en point relais : inclus'] : []),
     `Total payé : ${euros(c.total)} TTC`,
+    ...(c.facture && c.facture.numero ? [`Facture ${c.facture.numero} : en pièce jointe${c.facture.lien ? ', et en ligne : ' + c.facture.lien : ''}`] : []),
     '',
+    ...(c.choix && c.choix.length ? ['Votre choix :', ...c.choix.map(x => `${x[0]} : ${x[1]}`), 'Rien n’est figé : vous pouvez tout changer en répondant à cet e-mail.', ''] : []),
     'La suite :',
     ...ETAPES.map((e, i) => `${i + 1}. ${e[0]}. ${e[1]}`),
     '',
@@ -93,6 +108,20 @@ export function html(c) {
                   <strong style="color:${NUIT};font-weight:600;">${e[0]}</strong><br>${echap(e[1])}
                 </td>
               </tr>`).join('');
+  const choix = (c.choix || []).map(x => ligne(echap(x[0]), echap(x[1]))).join('');
+  const blocChoix = choix ? `
+
+              <h2 style="margin:36px 0 6px;font-family:${SERIF};font-size:24px;line-height:30px;font-weight:500;color:${NUIT};">Votre choix</h2>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${choix}
+              </table>
+              <p style="margin:10px 0 0;font-family:${SANS};font-size:13px;line-height:20px;color:${ARDOISE};">Rien n’est figé&nbsp;: vous pouvez tout changer en répondant à cet e-mail, jusqu’à la première coupe.</p>` : '';
+  const f = c.facture || {};
+  const blocFacture = f.numero ? `
+                <tr>
+                  <td style="padding:0 24px 20px;font-family:${SANS};font-size:13px;line-height:20px;color:${ARDOISE};">
+                    Votre facture <strong style="color:${NUIT};font-weight:600;">${echap(f.numero)}</strong> est jointe à cet e-mail (PDF).${f.lien ? `<br><a href="${echap(f.lien)}" style="display:inline-block;margin-top:12px;padding:10px 18px;border:1px solid ${NUIT};color:${NUIT};text-decoration:none;font-weight:600;">Voir ma facture en ligne</a>` : ''}
+                  </td>
+                </tr>` : '';
   const preentete = `Votre paiement de ${euros(c.total)} est bien reçu. Voici la suite de votre commande ${c.numero}.`;
   return `<!DOCTYPE html>
 <html lang="fr" xmlns="http://www.w3.org/1999/xhtml">
@@ -133,8 +162,8 @@ export function html(c) {
                     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${articles}${c.relais ? ligne('Retour en point relais', 'inclus') : ''}${ligne('Total payé TTC', euros(c.total), true)}
                     </table>
                   </td>
-                </tr>
-              </table>
+                </tr>${blocFacture}
+              </table>${blocChoix}
 
               <h2 style="margin:36px 0 18px;font-family:${SERIF};font-size:24px;line-height:30px;font-weight:500;color:${NUIT};">La suite</h2>
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${etapes}
@@ -182,7 +211,8 @@ export async function envoyer(env, c, cle) {
       subject: sujet(c),
       html: html(c),
       text: texte(c),
-      tags: [{ name: 'type', value: 'confirmation_commande' }]
+      tags: [{ name: 'type', value: 'confirmation_commande' }],
+      attachments: c.facture && c.facture.pdf ? [{ filename: `Facture-Lignee-${c.facture.numero || c.numero}.pdf`, content: c.facture.pdf }] : undefined
     })
   });
   // 409 : même envoi déjà en cours ou déjà fait, rien à refaire.
