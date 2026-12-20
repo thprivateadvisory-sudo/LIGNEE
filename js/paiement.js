@@ -30,6 +30,7 @@
     var p1=+form.getAttribute('data-p1'),ps=+form.getAttribute('data-ps');
     var msg=form.querySelector('.form-msg'),payer=form.querySelector('.payer'),mail=form.elements.email;
     var qv=form.querySelector('.q-val'),moins=form.querySelector('.q-moins'),plus=form.querySelector('.q-plus');
+    var sauver=null;
     var q=1,stripe=null,sess=null,jeton=0,minuteur=null,horsLigne=false;
 
     function val(n){var x=form.querySelector('input[name='+n+']:checked');return x?x.value:'';}
@@ -50,7 +51,7 @@
       });
       return o;
     }
-    function idee(){var z=form.querySelector('.perso-idee');if(z)z.hidden=val('modele')!=='idee';}
+    function idee(){var m=val('modele'),z=form.querySelector('.perso-idee'),b=form.querySelector('.perso-broderie');if(z)z.hidden=m!=='idee';if(b)b.hidden=!(m==='coeur'||m==='idee');sauver&&sauver();}
     function calcul(){
       var g=options().plus,dom=val('livraison')==='domicile';
       var a=p1+g,b=ps+g,t=a+(q-1)*b+(dom?5:0);
@@ -129,6 +130,7 @@
       return fetch(API+'/session/perso',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:sess.id,perso:o}),keepalive:true})
         .then(function(r){if(r.ok)envoye=txt;}).catch(function(){});
     }
+    sauver=function(){clearTimeout(tPerso);tPerso=setTimeout(sauverPerso,800);};
     function avant(){return Promise.race([sauverPerso(),new Promise(function(ok){setTimeout(ok,3000);})]);}
     [].forEach.call(form.querySelectorAll('[data-perso]'),function(x){x.addEventListener('input',function(){clearTimeout(tPerso);tPerso=setTimeout(sauverPerso,800);});});
     // Modèle présélectionné par l'adresse : doudou?modele=lapin#commande
