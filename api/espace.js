@@ -2,6 +2,8 @@
    pour tenir à jour le chiffre d'affaires de Lignée (et de Foyo) sans jamais détenir la clé Stripe.
    Accès réservé : en-tête « Authorization: Bearer <ESPACE_TOKEN> » (secret partagé avec l'Espace). */
 
+import { lister, enAlerte, ETAPES } from './commandes.js';
+
 export function memeJeton(a, b) {
   a = String(a || ''); b = String(b || '');
   if (!a || !b || a.length !== b.length) return false;
@@ -78,12 +80,22 @@ export function panier(s) {
   };
 }
 
+/* Commandes de l'atelier encore en cours (pour la page « À faire aujourd'hui » de l'Espace) : résumé seulement. */
+async function atelier(env) {
+  const jours = (d) => Math.max(0, Math.floor((Date.now() - new Date(d).getTime()) / 86400000));
+  return (await lister(env)).filter((r) => r.e && !['livree', 'annulee'].includes(r.e)).map((r) => ({
+    session: r.session, numero: r.n || '', etape: r.e, libelle: (ETAPES[r.e] || {}).atelier || r.e, objet: r.o || '', quantite: r.q || 1,
+    nom: r.nom || '', depuis: r.m || r.d || '', jours: jours(r.m || r.d), alerte: enAlerte(r), total: r.t || 0
+  })).sort((a, b) => (b.alerte - a.alerte) || (b.jours - a.jours));
+}
+
 export async function route(req, env, url, stripe) {
-  if (!['/espace/ventes', '/espace/paniers'].includes(url.pathname) || req.method !== 'GET') return null;
+  if (!['/espace/ventes', '/espace/paniers', '/espace/atelier'].includes(url.pathname) || req.method !== 'GET') return null;
   const jeton = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
   const json = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
   if (!memeJeton(jeton, env.ESPACE_TOKEN)) return json({ erreur: 'Accès refusé' }, 401);
   if (url.pathname === '/espace/paniers') return json(await paniers(env, url, stripe));
+  if (url.pathname === '/espace/atelier') return json({ commandes: await atelier(env) });
   const depuis = Math.max(0, Number(url.searchParams.get('depuis')) || 0);
   const ventes = [];
   let apres = '';

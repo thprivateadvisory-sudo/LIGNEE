@@ -12,7 +12,7 @@
    (vêtements reçus, proposition validée par le client, confection, expédition, livraison) ; e-mail au client à
    chaque étape, page client suivi.html (GET /suivi), atelier privé de Lignée sur /atelier.
 
-   Espace du groupe (api/espace.js) : GET /espace/ventes (paiements encaissés) et GET /espace/paniers (tous les passages en caisse, clients Stripe), réservés à l'Espace Financière Rose (secret ESPACE_TOKEN),
+   Espace du groupe (api/espace.js) : GET /espace/ventes (paiements encaissés) et GET /espace/paniers (tous les passages en caisse, clients Stripe), GET /espace/atelier (commandes en cours), réservés à l'Espace Financière Rose (secret ESPACE_TOKEN),
    pour tenir à jour le chiffre d'affaires de Lignée et de Foyo dans son tableau de bord.
 
    Secrets attendus : STRIPE_SECRET_KEY, RESEND_API_KEY, ESPACE_TOKEN (jamais dans le code, voir .github/workflows/api.yml).
