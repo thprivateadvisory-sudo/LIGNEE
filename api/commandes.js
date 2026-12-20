@@ -4,11 +4,18 @@
    Stripe » dans l'atelier). Elle suit un parcours en étapes ; à chaque étape, le client reçoit un e-mail et
    sa page de suivi (https://maison-lignee.fr/suivi?c=<session Stripe>) se met à jour.
 
-     payee → recus → proposition → confection → expediee → livree      (ou annulee, avec remboursement)
+     payee → recus → confection → expediee → livree      (ou annulee, avec remboursement)
+
+   Le modèle est choisi sur le site au moment de la commande : pas de proposition à valider. Dès que l'atelier
+   marque « Vêtements reçus » (avec une photo), la confection commence. Quand le souvenir est terminé, un bouton
+   crée l'étiquette de retour chez Boxtal (vers le point relais ou le domicile choisi par le client) ; le passage
+   à « Expédiée » puis « Livrée » se fait seul, d'après le suivi du transporteur (tâche horaire).
+   Une validation reste possible au cas par cas (gravure, doute) : étape « proposition », hors frise.
 
    Côté client (page suivi.html, données servies par GET /suivi) :
      - voir l'étape, les nouvelles et les photos de l'atelier ;
-     - valider la proposition en un clic, ou demander un changement ;
+     - créer son étiquette d'envoi des vêtements, et choisir où recevoir son souvenir (point relais ou domicile) ;
+     - valider une proposition quand l'atelier en demande une ;
      - annuler tant que la confection n'a pas commencé (remboursement intégral automatique, CGV art. 7) ;
      - confirmer la réception.
 
@@ -20,6 +27,8 @@
      cmd:<session Stripe>         la commande (résumé dans les métadonnées de la clé, pour la liste)
      photo:<session>:<id>         une photo (JPEG), servie par GET /suivi/photo
      etiquette:<session>          l'étiquette prépayée (PDF), servie par GET /suivi/etiquette (voir api/etiquette.js)
+     retour:<session>             l'étiquette du souvenir vers le client (PDF), servie à l'atelier par GET /atelier/retour
+     points:<cp>                  points relais proches d'un code postal (1 jour)
      connexion:<jeton>            lien de connexion à l'atelier (15 minutes)
      atelier:<jeton>              session ouverte dans l'atelier (30 jours, cookie) */
 
@@ -43,20 +52,24 @@ const JOUR = 86400000;
 /* Étapes. client : ce que voit la famille ; atelier : nom de l'onglet dans l'atelier. */
 export const ETAPES = {
   payee:       { client: 'Commande confirmée', atelier: 'Vêtements attendus' },
-  recus:       { client: 'Vêtements reçus', atelier: 'Proposition à faire' },
-  proposition: { client: 'Votre accord', atelier: 'Attente du client' },
+  recus:       { client: 'Vêtements reçus', atelier: 'Reçus' },
+  proposition: { client: 'Votre validation', atelier: 'Validation demandée' },
   confection:  { client: 'En confection', atelier: 'En confection' },
   expediee:    { client: 'Expédiée', atelier: 'Expédiées' },
   livree:      { client: 'Reçue', atelier: 'Livrées' },
   annulee:     { client: 'Annulée', atelier: 'Annulées' }
 };
-export const PARCOURS = ['payee', 'recus', 'proposition', 'confection', 'expediee', 'livree'];
+/* Frise montrée au client et à l'atelier. « recus » est franchie aussitôt (la confection commence à réception). */
+export const PARCOURS = ['payee', 'recus', 'confection', 'expediee', 'livree'];
+const SUR_FRISE = e => e === 'proposition' ? 'confection' : e;
 /* Le client peut annuler seul tant que la confection n'a pas commencé (CGV art. 7). */
 export const ANNULABLE_CLIENT = ['payee', 'recus', 'proposition'];
 const ANNULABLE_ATELIER = ['payee', 'recus', 'proposition', 'confection'];
+/* Souvenirs faits avec des vêtements : étiquette d'envoi des vêtements proposée au client. */
+export const AVEC_VETEMENTS = o => ['doudou', 'coussin', 'cadre'].includes(o);
 
 /* Délais au-delà desquels une commande est signalée « à surveiller » dans l'atelier (jours dans l'étape). */
-const ALERTES = { payee: 21, recus: 3, proposition: 5, confection: 14, expediee: 10 };
+const ALERTES = { payee: 21, recus: 1, proposition: 5, confection: 14, expediee: 10 };
 
 export const TRANSPORTEURS = {
   colissimo: ['Colissimo', n => 'https://www.laposte.fr/outils/suivre-vos-envois?code=' + encodeURIComponent(n)],
@@ -76,7 +89,21 @@ export const cle = id => 'cmd:' + id;
 
 /* Résumé gardé dans les métadonnées de la clé KV : la liste de l'atelier se lit sans ouvrir chaque commande. */
 function resume(c) {
-  return { n: c.numero, e: c.etape, o: c.objet, q: c.quantite, nom: String(c.nom || c.email || '').slice(0, 60), d: c.date, m: c.depuis, t: c.total, x: c.expedition ? c.expedition.date : '', l: c.etiquette && c.etiquette.statut !== 'annulee' && !c.etiquette.arrivee ? 1 : 0 };
+  const fr = frais(c);
+  return { n: c.numero, e: c.etape, o: c.objet, q: c.quantite, nom: String(c.nom || c.email || '').slice(0, 60), d: c.date, m: c.depuis, t: c.total, x: c.expedition ? c.expedition.date : '',
+    l: c.etiquette && c.etiquette.statut !== 'annulee' && !c.etiquette.arrivee ? 1 : 0,
+    r: c.envoi && c.envoi.statut !== 'annulee' && !c.envoi.fini ? 1 : 0,
+    f: fr.cout, s: fr.paye, k: fr.complet ? 1 : 0 };
+}
+
+/* Frais d'envoi d'une commande, en centimes : coût Boxtal HT (aller + retour) et part payée par le client. */
+export const SUPPLEMENT_DOMICILE = 500; // « Retour à domicile » facturé au client (api/worker.js, RETOUR_DOMICILE)
+export function frais(c) {
+  const ok = x => x && x.statut !== 'annulee' && x.prixHT != null;
+  const aller = ok(c.etiquette) ? Math.round(c.etiquette.prixHT * 100) : 0;
+  const retour = ok(c.envoi) ? Math.round(c.envoi.prixHT * 100) : 0;
+  const paye = c.livraison === 'domicile' ? ((c.lignes || []).find(l => /domicile/i.test(l.libelle)) || {}).montant || SUPPLEMENT_DOMICILE : 0;
+  return { aller, retour, cout: aller + retour, paye, complet: !!(ok(c.envoi) && (ok(c.etiquette) || !AVEC_VETEMENTS(c.objet))) };
 }
 
 export async function lire(env, id) {
@@ -182,7 +209,7 @@ export const lienEtiquette = session => `${API}/suivi/etiquette?c=${encodeURICom
 function vueEtiquette(c, env) {
   const e = c.etiquette && c.etiquette.statut !== 'annulee' ? c.etiquette : null;
   if (!e) {
-    if (c.etape !== 'payee' || !etiquette.configuree(env)) return null;
+    if (c.etape !== 'payee' || !AVEC_VETEMENTS(c.objet) || !etiquette.configuree(env)) return null;
     const [prenomC, ...reste] = String(c.nom || '').trim().split(/\s+/);
     const a = c.adresseDetail || {};
     return { possible: true, offre: etiquette.NOM_OFFRE, trouver: etiquette.TROUVER_POINT,
@@ -193,6 +220,30 @@ function vueEtiquette(c, env) {
     pdf: e.statut === 'prete' ? lienEtiquette(c.session) : '',
     colis: e.suivi ? { etat: etiquette.ETATS_COLIS[e.suivi.statut] || e.suivi.message || '', numero: e.suivi.numero, lien: e.suivi.lien } : null,
     arrivee: e.arrivee || null };
+}
+
+/* Où le client reçoit son souvenir : choix (point relais ou domicile, selon ce qu'il a payé), puis suivi du colis. */
+const ETAPES_RETOUR_OUVERTES = ['payee', 'recus', 'proposition', 'confection'];
+function saisieClient(c) {
+  const d = c.destination && c.destination.adresse, x = c.expediteur;
+  if (d) return { ...d };
+  if (x) return { prenom: x.prenom, nom: x.nom, telephone: x.telephone, rue: x.rue, complement: x.complement || '', cp: x.cp, ville: x.ville };
+  const [prenomC, ...reste] = String(c.nom || '').trim().split(/\s+/);
+  const a = c.adresseDetail || {};
+  return { prenom: prenomC || '', nom: reste.join(' '), telephone: c.telephone || '', rue: a.rue || '', complement: '', cp: !a.pays || a.pays === 'FR' ? a.cp || '' : '', ville: a.ville || '' };
+}
+function vueRetour(c, env) {
+  if (c.etape === 'annulee' || !etiquette.configuree(env)) return null;
+  const x = c.envoi && c.envoi.statut !== 'annulee' ? c.envoi : null;
+  const dest = c.destination || null;
+  return {
+    mode: c.livraison,
+    modifiable: !x && ETAPES_RETOUR_OUVERTES.includes(c.etape),
+    destination: dest ? { mode: dest.mode, point: dest.point || null, adresse: dest.adresse ? { ...dest.adresse, telephone: undefined } : null, date: dest.date } : null,
+    saisie: saisieClient(c),
+    attendu: !!c.termine && !dest,
+    colis: x ? { statut: x.suivi ? x.suivi.statut : '', etat: x.suivi ? etiquette.ETATS_RETOUR[x.suivi.statut] || x.suivi.message || '' : 'Étiquette créée, colis bientôt déposé', numero: x.suivi && x.suivi.numero || '', lien: x.suivi && x.suivi.lien || '', transporteur: x.nomOffre, vers: x.vers } : null
+  };
 }
 
 export function vueClient(c, env) {
@@ -207,6 +258,9 @@ export function vueClient(c, env) {
     choix: c.choix, lignes: c.lignes, livraison: c.livraison, total: c.total, date: c.date,
     prenom: prenom(c.nom), etape: c.etape, depuis: c.depuis,
     etapes: PARCOURS.map(e => ({ cle: e, nom: ETAPES[e].client, date: (c.journal.find(j => j.etape === e) || {}).date || null })),
+    etapeFrise: SUR_FRISE(c.etape),
+    avecVetements: AVEC_VETEMENTS(c.objet),
+    termine: c.termine || null,
     proposition: c.etape === 'proposition' && derniereProposition ? { texte: derniereProposition.texte || '', photos: (derniereProposition.photos || []).map(id => lienPhoto(c.session, id)), date: derniereProposition.date } : null,
     expedition: c.expedition,
     remboursement: c.remboursement ? { montant: c.remboursement.montant, date: c.remboursement.date } : null,
@@ -214,6 +268,7 @@ export function vueClient(c, env) {
     adresseEnvoi: ADRESSE_ENVOI, emballage: EMBALLAGE,
     peutAnnuler: ANNULABLE_CLIENT.includes(c.etape),
     etiquette: vueEtiquette(c, env),
+    retour: vueRetour(c, env),
     avis: c.etape === 'livree' ? lienAvis(c.session) : '',
     journal: journal.reverse()
   };
@@ -235,14 +290,42 @@ export function mailClient(c, type, e = {}) {
   const msg = e.texte ? [e.texte, ''] : [];
   let sujet, pre, corps, texte;
   if (type === 'recus') {
-    sujet = 'Nous avons bien reçu ses vêtements';
-    pre = 'Ses vêtements sont arrivés à l’atelier, en de bonnes mains.';
-    corps = surtitre('Vêtements reçus') + titre(`${echap(bonjour)}<br>ses vêtements sont bien arrivés.`) +
-      p('Ils sont à l’atelier, rangés à part et manipulés avec soin. Nous les regardons maintenant pour préparer notre proposition&nbsp;: quelles pièces, quelles parties du tissu, quels détails garder.') +
+    const delai = DELAIS[c.objet];
+    const vet = AVEC_VETEMENTS(c.objet);
+    const demander = !c.destination && !c.envoi;
+    sujet = vet ? 'Nous avons bien reçu ses vêtements' : `La confection de votre ${objet} commence`;
+    pre = vet ? 'Ses vêtements sont arrivés à l’atelier. La confection commence.' : 'Nous nous mettons au travail.';
+    corps = surtitre(vet ? 'Vêtements reçus' : 'En confection') + titre(vet ? `${echap(bonjour)}<br>ses vêtements sont bien arrivés.` : `${echap(bonjour)}<br>nous commençons.`) +
+      p(vet ? 'Ils sont à l’atelier, rangés à part et manipulés avec soin. Voici une photo à leur arrivée.' : 'Votre commande est entre les mains de l’atelier.') +
       citation(e.texte) + photosHtml(c, e.photos) +
-      p('Vous recevez notre proposition très bientôt. <strong style="color:#1B2A41;">Rien ne sera coupé avant votre accord.</strong>') +
+      p(`<strong style="color:#1B2A41;">La confection de votre ${echap(objet)} commence</strong>, à la main, selon le modèle que vous avez choisi${delai ? `&nbsp;: comptez ${echap(delai)}` : ''}. Nous vous prévenons dès qu’il part.`) +
+      (demander ? p(`Dernière chose&nbsp;: dites-nous ${c.livraison === 'domicile' ? 'à quelle adresse le livrer' : 'dans quel point relais le recevoir'}, en une minute sur votre page.`) + bouton(suivi + '#retour', c.livraison === 'domicile' ? 'Indiquer mon adresse' : 'Choisir mon point relais') : bouton(suivi, 'Suivre ma commande')) + pied(c);
+    texte = [bonjour, '', vet ? 'Ses vêtements sont bien arrivés à l’atelier.' : '', `La confection de votre ${objet} commence${delai ? ' (comptez ' + delai + ')' : ''}. Nous vous prévenons dès qu’il part.`, '', ...msg, ...textePhotos,
+      ...(demander ? [`${c.livraison === 'domicile' ? 'Indiquez votre adresse de livraison' : 'Choisissez votre point relais'} : ${suivi}#retour`] : [`Suivre votre commande : ${suivi}`])];
+  } else if (type === 'termine') {
+    sujet = `Votre ${objet} est terminé`;
+    pre = 'Il part dans les prochains jours. Voici une photo.';
+    corps = surtitre('Terminé') + titre(`${echap(bonjour)}<br>votre ${echap(objet)} est terminé.`) +
+      citation(e.texte) + photosHtml(c, e.photos) +
+      p(`Nous le préparons avec les tissus restants et une carte signée. Il part dans les prochains jours ${c.envoi && c.envoi.vers ? `vers <strong style="color:#1B2A41;">${echap(c.envoi.vers)}</strong>` : ''}&nbsp;: vous recevez le numéro de suivi dès qu’il est déposé.`) +
       bouton(suivi, 'Suivre ma commande') + pied(c);
-    texte = [bonjour, '', 'Ses vêtements sont bien arrivés à l’atelier. Nous préparons notre proposition : rien ne sera coupé avant votre accord.', '', ...msg, ...textePhotos, `Suivre votre commande : ${suivi}`];
+    texte = [bonjour, '', `Votre ${objet} est terminé. Il part dans les prochains jours${c.envoi && c.envoi.vers ? ' vers ' + c.envoi.vers : ''} : vous recevez le numéro de suivi dès qu’il est déposé.`, '', ...msg, ...textePhotos, `Suivre votre commande : ${suivi}`];
+  } else if (type === 'destination') {
+    const dom = c.livraison === 'domicile';
+    sujet = dom ? `Votre ${objet} est prêt : votre adresse de livraison` : `Votre ${objet} est prêt : choisissez votre point relais`;
+    pre = 'Une minute suffit, il part dès que c’est fait.';
+    corps = surtitre('Presque fini') + titre(`${echap(bonjour)}<br>votre ${echap(objet)} est prêt à partir.`) +
+      citation(e.texte) + photosHtml(c, e.photos) +
+      p(dom ? 'Il ne nous manque que votre adresse de livraison. Indiquez-la sur votre page : il part aussitôt.' : 'Il ne nous manque que le point relais où vous souhaitez le retirer. Choisissez-le sur votre page, près de chez vous : il part aussitôt.') +
+      bouton(suivi + '#retour', dom ? 'Indiquer mon adresse' : 'Choisir mon point relais') + pied(c);
+    texte = [bonjour, '', `Votre ${objet} est prêt à partir.`, dom ? 'Indiquez votre adresse de livraison :' : 'Choisissez votre point relais :', `${suivi}#retour`, '', ...msg];
+  } else if (type === 'disponible') {
+    sujet = `Votre ${objet} vous attend au point relais`;
+    pre = 'Il est arrivé : pensez à le retirer avec une pièce d’identité.';
+    corps = surtitre('Disponible') + titre(`${echap(bonjour)}<br>votre ${echap(objet)} est arrivé.`) +
+      p(`Il vous attend${c.destination && c.destination.point ? ` au point relais <strong style="color:#1B2A41;">${echap(c.destination.point.nom)}</strong>, ${echap(c.destination.point.adresse)}` : ' à votre point relais'}. Mondial Relay vous envoie aussi un avis avec le code de retrait. Munissez-vous d’une pièce d’identité&nbsp;; il est gardé environ 14 jours.`) +
+      (c.envoi && c.envoi.suivi && c.envoi.suivi.lien ? bouton(c.envoi.suivi.lien, 'Suivre le colis') : bouton(suivi, 'Ma commande')) + pied(c);
+    texte = [bonjour, '', `Votre ${objet} vous attend${c.destination && c.destination.point ? ' au point relais ' + c.destination.point.nom + ', ' + c.destination.point.adresse : ' à votre point relais'}.`, 'Munissez-vous d’une pièce d’identité. Il est gardé environ 14 jours.', '', `Votre commande : ${suivi}`];
   } else if (type === 'proposition') {
     sujet = `Notre proposition pour votre ${objet}`;
     pre = 'Votre accord avant la première coupe : un clic suffit.';
@@ -275,7 +358,7 @@ export function mailClient(c, type, e = {}) {
     sujet = `Votre ${objet} est en route`;
     pre = `Expédié${tr ? ' par ' + tr : ''}${x.numero ? ', suivi ' + x.numero : ''}.`;
     corps = surtitre('Expédiée') + titre(`${echap(bonjour)}<br>votre ${echap(objet)} est en route.`) +
-      p(`Il voyage avec les tissus restants et une carte signée${c.livraison === 'domicile' ? ', jusqu’à votre domicile' : ', jusqu’à votre point relais'}.`) +
+      p(`Il voyage avec les tissus restants et une carte signée${c.destination && c.destination.point && c.destination.mode === 'relais' ? `, jusqu’au point relais <strong style="color:#1B2A41;">${echap(c.destination.point.nom)}</strong>` : c.livraison === 'domicile' ? ', jusqu’à votre domicile' : ', jusqu’à votre point relais'}.`) +
       (x.numero ? p(`${tr ? echap(tr) + ' · ' : ''}numéro de suivi <strong style="color:#1B2A41;">${echap(x.numero)}</strong>`) : '') +
       (x.lien ? bouton(x.lien, 'Suivre le colis') : bouton(suivi, 'Suivre ma commande')) +
       citation(e.texte) + photosHtml(c, e.photos) +
@@ -323,7 +406,10 @@ export function mailAtelier(env, c, type, e = {}) {
     annulation: `Annulation par le client ${c.numero}`,
     recue: `Commande reçue par le client ${c.numero}`,
     colis: `Colis arrivé au point de réception ${c.numero}`,
-    etiquette: `Étiquette impossible à créer ${c.numero}`
+    etiquette: `Étiquette impossible à créer ${c.numero}`,
+    retour: `Étiquette de retour prête ${c.numero} : à imprimer`,
+    retourErreur: `Étiquette de retour impossible ${c.numero}`,
+    incident: `Incident sur le colis envoyé ${c.numero}`
   };
   const intro = {
     nouvelle: 'Nouvelle commande payée.',
@@ -332,7 +418,10 @@ export function mailAtelier(env, c, type, e = {}) {
     annulation: `Le client a annulé sa commande.${c.remboursement ? ' Remboursement de ' + euros(c.remboursement.montant) + ' lancé chez Stripe.' : ' Remboursement à faire dans Stripe.'}${c.journal.some(j => j.etape === 'recus') ? ' Ses vêtements sont à lui renvoyer.' : ''}`,
     recue: 'Le client confirme avoir reçu son souvenir.',
     colis: `Le colis de vêtements est arrivé${c.etiquette && c.etiquette.point ? ' au point « ' + c.etiquette.point + ' »' : ''} : il est à retirer${c.etiquette && c.etiquette.suivi && c.etiquette.suivi.numero ? ' (suivi ' + c.etiquette.suivi.numero + ')' : ''}. Le code de retrait arrive par SMS de Mondial Relay. Une fois retiré, cliquez sur « Vêtements reçus » avec une photo.`,
-    etiquette: 'Le client a demandé son étiquette prépayée, mais Boxtal l’a refusée. Le client voit un message d’erreur ; voici la raison :'
+    etiquette: 'Le client a demandé son étiquette prépayée, mais Boxtal l’a refusée. Le client voit un message d’erreur ; voici la raison :',
+    retour: `L’étiquette du souvenir est jointe (PDF) : imprimez-la, collez-la sur le colis et déposez-le ${c.envoi && c.envoi.transporteur === 'mondialrelay' ? 'au Lidl ou dans n’importe quel point Mondial Relay' : c.envoi && c.envoi.transporteur === 'colissimo' ? 'dans un bureau de poste ou un point La Poste' : 'chez le transporteur indiqué'}. Le client est prévenu automatiquement dès le dépôt.${c.envoi ? ' Vers : ' + c.envoi.vers + ' · ' + c.envoi.nomOffre + (c.envoi.prixHT != null ? ' · ' + euros(Math.round(c.envoi.prixHT * 100)) + ' HT' : '') + '.' : ''}`,
+    retourErreur: 'L’étiquette de retour n’a pas pu être créée chez Boxtal. Voici la raison ; corrigez dans l’atelier ou expédiez autrement :',
+    incident: 'Le transporteur signale un problème sur le colis envoyé au client :'
   }[type];
   const infos = [
     `${c.objetNom}${c.quantite > 1 ? ' × ' + c.quantite : ''}${c.options ? ' · ' + c.options : ''}`,
@@ -409,16 +498,107 @@ export async function actualiserColis(env, c, forcer) {
   return c;
 }
 
-/* Chaque heure (cron) : étiquettes en préparation et colis en route. */
+/* ---------- Retour du souvenir vers le client ---------- */
+
+const base64 = octets => { let bin = ''; for (let i = 0; i < octets.length; i += 0x8000) bin += String.fromCharCode.apply(null, octets.subarray(i, i + 0x8000)); return btoa(bin); };
+export const lienRetourAtelier = session => `${API}/atelier/retour?c=${encodeURIComponent(session)}`;
+
+/* Crée l'étiquette de retour chez Boxtal, si le souvenir est terminé et que le client a dit où le recevoir.
+   Renvoie un message pour l'atelier. En cas de refus Boxtal, l'atelier est prévenu par e-mail. */
+export async function creerRetour(env, c) {
+  if (c.envoi && c.envoi.statut !== 'annulee') return 'L’étiquette de retour existe déjà.';
+  if (!c.destination) return '';
+  if (await env.AVIS.get('verrou-retour:' + c.session)) return 'Étiquette de retour en cours de création.';
+  await env.AVIS.put('verrou-retour:' + c.session, '1', { expirationTtl: 60 });
+  try {
+    c.envoi = await etiquette.commanderRetour(env, c, c.destination);
+  } catch (e) {
+    await env.AVIS.delete('verrou-retour:' + c.session);
+    console.error('retour', c.numero, e.message);
+    await envoyerMail(env, mailAtelier(env, c, 'retourErreur', { texte: e.message }), `atelier-retour-erreur-${c.session}-${Date.now()}`).catch(() => {});
+    throw new Error('Étiquette de retour refusée par Boxtal : ' + e.message);
+  }
+  passer(c, null, { type: 'envoi', par: 'systeme', titre: 'Étiquette de retour créée', texte: `${c.envoi.nomOffre}, vers ${c.envoi.vers}.` });
+  await ecrire(env, c);
+  for (let i = 0; i < 3 && c.envoi.statut === 'attente'; i++) {
+    await new Promise(r => setTimeout(r, 2500));
+    await preparerRetour(env, c).catch(e => console.error('retour', c.numero, e.message));
+  }
+  return c.envoi.statut === 'prete' ? 'Étiquette de retour prête : imprimez-la ci-dessous (elle vous est aussi envoyée par e-mail).' : 'Étiquette de retour commandée : le PDF arrive dans quelques instants (actualisez la page, il vous est aussi envoyé par e-mail).';
+}
+
+/* Récupère le PDF du retour, le garde et l'envoie à l'atelier (une seule fois). */
+export async function preparerRetour(env, c) {
+  const x = c.envoi;
+  if (!x || x.statut !== 'attente') return c;
+  const pdf = await etiquette.telechargerEtiquette(env, x.id);
+  if (!pdf) return c;
+  await env.AVIS.put('retour:' + c.session, pdf, { metadata: { type: 'application/pdf', id: x.id } });
+  x.statut = 'prete'; x.prete = new Date().toISOString();
+  await ecrire(env, c);
+  const m = mailAtelier(env, c, 'retour');
+  m.attachments = [{ filename: `Retour-Lignee-${c.numero}.pdf`, content: base64(pdf) }];
+  await envoyerMail(env, m, 'atelier-retour-' + x.id).catch(err => console.error('e-mail retour', c.numero, err.message));
+  return c;
+}
+
+/* Suit le colis du souvenir : « Expédiée » au dépôt, avis « disponible » au point relais, « Livrée » à la remise. */
+export async function actualiserRetour(env, c, forcer) {
+  const x = c.envoi;
+  if (!x || x.statut === 'annulee' || x.fini || !['confection', 'proposition', 'expediee'].includes(c.etape)) return c;
+  if (!forcer && x.releve && Date.now() - new Date(x.releve).getTime() < 30 * 60000) return c;
+  if (x.statut === 'attente') await preparerRetour(env, c);
+  const t = await etiquette.suiviColis(env, x.id);
+  x.releve = new Date().toISOString();
+  const mails = [];
+  if (t) {
+    x.suivi = t;
+    if (etiquette.DEPOSE.includes(t.statut) && c.etape !== 'expediee') {
+      c.expedition = { transporteur: x.transporteur, numero: t.numero || '', lien: t.lien || (t.numero && TRANSPORTEURS[x.transporteur] ? TRANSPORTEURS[x.transporteur][1](t.numero) : ''), date: new Date().toISOString(), auto: true };
+      passer(c, 'expediee', { par: 'systeme', texte: `Colis déposé${t.numero ? ', suivi ' + t.numero : ''} (${x.nomOffre}).` });
+      mails.push(['expediee', 'suivi-expediee-' + c.session]);
+    }
+    if (t.statut === 'REACHED_DELIVERY_PICKUP_POINT' && !x.disponible) {
+      x.disponible = new Date().toISOString();
+      passer(c, null, { type: 'envoi', par: 'systeme', titre: 'Arrivé au point relais', texte: 'Le colis attend le client au point relais.' });
+      mails.push(['disponible', 'suivi-disponible-' + c.session]);
+    }
+    if (t.statut === 'DELIVERED') {
+      x.fini = new Date().toISOString();
+      passer(c, 'livree', { par: 'systeme', texte: 'Colis remis au client (suivi du transporteur).' });
+    }
+    if (['RETURNED', 'EXCEPTION'].includes(t.statut) && x.incident !== t.statut) {
+      x.incident = t.statut;
+      await envoyerMail(env, mailAtelier(env, c, 'incident', { texte: `${etiquette.ETATS_RETOUR[t.statut]}${t.message ? ' : ' + t.message : ''}` }), `atelier-incident-${c.session}-${t.statut}`).catch(() => {});
+    }
+  }
+  await ecrire(env, c);
+  for (const [type, idem] of mails) if (c.email) await envoyerMail(env, mailClient(c, type), idem).catch(err => console.error('e-mail', idem, err.message));
+  return c;
+}
+
+/* Chaque heure (cron) : étiquettes en préparation, colis de vêtements en route, souvenirs en route. */
 export async function tacheHoraire(env) {
   if (!env.AVIS || !etiquette.configuree(env)) return 0;
   let n = 0;
   for (const r of await lister(env)) {
-    if (r.e !== 'payee' || !r.l) continue;
+    const aller = r.e === 'payee' && r.l, retour = r.r && ['confection', 'proposition', 'expediee'].includes(r.e);
+    if (!aller && !retour) continue;
     const c = await lire(env, r.session);
-    try { await actualiserColis(env, c); n++; } catch (err) { console.error('colis', r.n, err.message); }
+    try { if (aller) await actualiserColis(env, c); else await actualiserRetour(env, c); n++; } catch (err) { console.error('colis', r.n, err.message); }
   }
   return n;
+}
+
+/* Le client indique où recevoir son souvenir. Contrôle l'adresse ; pour un point relais, le code doit venir de la
+   liste proposée près de chez lui. */
+export async function pointsProches(env, cp, ville, rue) {
+  const k = 'points:' + cp;
+  const g = await env.AVIS.get(k, 'json');
+  if (g && g.length) return g;
+  const l = await etiquette.pointsRelais(env, cp, ville, rue);
+  if (l.length) await env.AVIS.put(k, JSON.stringify(l), { expirationTtl: 86400 });
+  return l;
 }
 
 /* ---------- Routes client : /suivi ---------- */
@@ -438,7 +618,49 @@ async function routeSuivi(req, env, ctx, url, outils) {
     // Étiquette en préparation : on la redemande à Boxtal (la page client interroge toutes les quelques secondes).
     if (c.etiquette && c.etiquette.statut === 'attente' && etiquette.configuree(env)) c = await preparerEtiquette(env, c).catch(e => { console.error('étiquette', c.numero, e.message); return c; });
     else if (c.etiquette && etiquette.configuree(env) && ctx && ctx.waitUntil) ctx.waitUntil(actualiserColis(env, c).catch(e => console.error('colis', c.numero, e.message)));
+    if (c.envoi && etiquette.configuree(env) && ctx && ctx.waitUntil) ctx.waitUntil(actualiserRetour(env, c).catch(e => console.error('retour', c.numero, e.message)));
     return reponse(vueClient(c, env), 200, origine);
+  }
+  if (url.pathname === '/suivi/points' && req.method === 'GET') {
+    const c = await lire(env, url.searchParams.get('c'));
+    if (!c) return reponse({ erreur: 'Commande introuvable.' }, 404, origine);
+    if (!etiquette.configuree(env)) return reponse({ erreur: 'Recherche indisponible pour le moment.' }, 503, origine);
+    const cp = String(url.searchParams.get('cp') || '').trim();
+    if (!/^\d{5}$/.test(cp)) return reponse({ erreur: 'Le code postal doit compter 5 chiffres.' }, 400, origine);
+    try {
+      const points = await pointsProches(env, cp, url.searchParams.get('ville') || '', url.searchParams.get('rue') || '');
+      return reponse({ points }, 200, origine);
+    } catch (e) {
+      console.error('points relais', cp, e.message);
+      return reponse({ erreur: 'La recherche des points relais n’a pas abouti. Réessayez dans un instant.' }, 502, origine);
+    }
+  }
+  if (url.pathname === '/suivi/destination' && req.method === 'POST') {
+    if (!origineAdmise(origine)) return reponse({ erreur: 'Origine refusée' }, 403, origine);
+    const d = await req.json().catch(() => ({}));
+    const c = await lire(env, d.c);
+    if (!c) return reponse({ erreur: 'Commande introuvable.' }, 404, origine);
+    if (!ETAPES_RETOUR_OUVERTES.includes(c.etape) || (c.envoi && c.envoi.statut !== 'annulee')) return reponse({ erreur: 'Votre souvenir est déjà en route : écrivez-nous à ' + REPONSE + ' pour changer l’adresse.', suivi: vueClient(c, env) }, 409, origine);
+    let a;
+    try { a = etiquette.verifierExpediteur(d); } catch (e) { return reponse({ erreur: e.message }, 400, origine); }
+    delete a.poids;
+    let point = null;
+    if (c.livraison !== 'domicile') {
+      const liste = await pointsProches(env, a.cp, a.ville, a.rue).catch(() => []);
+      point = liste.find(x => x.code === String(d.point || ''));
+      if (!point) return reponse({ erreur: 'Choisissez un point relais dans la liste.' }, 400, origine);
+    }
+    c.destination = { mode: c.livraison === 'domicile' ? 'domicile' : 'relais', point, adresse: a, date: new Date().toISOString() };
+    if (!c.telephone) c.telephone = a.telephone;
+    passer(c, null, { type: 'envoi', par: 'client', titre: point ? 'Point relais choisi' : 'Adresse de livraison indiquée', texte: point ? `${point.nom}, ${point.adresse}` : `${a.rue}${a.complement ? ', ' + a.complement : ''}, ${a.cp} ${a.ville}` });
+    await ecrire(env, c);
+    let message = point ? 'Merci, votre point relais est enregistré.' : 'Merci, votre adresse est enregistrée.';
+    // Le souvenir attendait cette information : l'étiquette part tout de suite.
+    if (c.termine && ['confection', 'proposition'].includes(c.etape)) {
+      try { await creerRetour(env, c); message += ' Votre souvenir part dans les prochains jours.'; }
+      catch (e) { message += ' Nous préparons l’envoi et vous prévenons dès son départ.'; }
+    }
+    return reponse({ ok: true, message, suivi: vueClient(c, env) }, 200, origine);
   }
   if (url.pathname === '/suivi/etiquette' && req.method === 'GET') {
     const id = url.searchParams.get('c') || '';
@@ -473,6 +695,10 @@ async function routeSuivi(req, env, ctx, url, outils) {
     }
     c.expediteur = { ...exp };
     if (!c.telephone) c.telephone = exp.telephone;
+    if (c.livraison === 'domicile' && !c.destination) {
+      const { poids, ...adr } = exp;
+      c.destination = { mode: 'domicile', point: null, adresse: adr, date: new Date().toISOString(), auto: true };
+    }
     passer(c, null, { type: 'etiquette', par: 'client', titre: 'Étiquette prépayée demandée', texte: `Envoi depuis ${exp.cp} ${exp.ville}, ${etiquette.POIDS[exp.poids].libelle.toLowerCase()}.` });
     await ecrire(env, c);
     // Le PDF arrive en général en quelques secondes.
@@ -512,6 +738,7 @@ async function routeSuivi(req, env, ctx, url, outils) {
     } else if (d.action === 'recu') {
       if (c.etape !== 'expediee') return reponse({ erreur: 'Action indisponible.' }, 409, origine);
       passer(c, 'livree', { par: 'client', texte: 'Souvenir bien reçu, confirmé en ligne.' });
+      if (c.envoi) c.envoi.fini = new Date().toISOString();
       await ecrire(env, c);
       envoyerSansBloquer(env, ctx, mailAtelier(env, c, 'recue'), 'atelier-recue-' + c.session);
     } else return reponse({ erreur: 'Action inconnue.' }, 400, origine);
@@ -676,6 +903,18 @@ const ONGLETS = [['encours', 'En cours'], ...Object.keys(ETAPES).map(e => [e, ET
 const EN_COURS = ['payee', 'recus', 'proposition', 'confection', 'expediee'];
 export const enAlerte = r => ALERTES[r.e] !== undefined && jours(r.m || r.d) >= ALERTES[r.e];
 
+/* Ce que coûtent les envois, sur les commandes dont l'aller et le retour sont passés par Boxtal. */
+export function bilanFrais(liste) {
+  const faites = liste.filter(r => r.k && r.e !== 'annulee');
+  if (!faites.length) return `<div class="carte outil"><p><b>Frais d’envoi</b><br><span class="m">Le coût réel des étiquettes (aller et retour) s’affichera ici dès la première commande envoyée, pour vérifier que le prix couvre les envois.</span></p></div>`;
+  const moy = l => l.length ? Math.round(l.reduce((t, r) => t + (r.f || 0), 0) * 1.2 / l.length) : 0;
+  const rel = faites.filter(r => !r.s), dom = faites.filter(r => r.s);
+  const ligne = (nom, l, paye) => l.length ? `<br>${nom} : <b>${euros(moy(l))}</b> TTC en moyenne par commande${paye ? `, dont ${euros(paye)} payés par le client` : ''} (${l.length} commande${l.length > 1 ? 's' : ''})` : '';
+  const domMoy = dom.length ? Math.round(dom.reduce((t, r) => t + (r.s || 0), 0) / dom.length) : 0;
+  const alerte = dom.length && moy(dom) - domMoy > moy(rel) + 100 ? `<br><span class="rouge">Le retour à domicile coûte plus que ce qu’il rapporte : pensez à augmenter le supplément.</span>` : '';
+  return `<div class="carte outil"><p><b>Frais d’envoi</b> <span class="m">(étiquettes Boxtal, aller + retour, ≈ TTC)</span><span class="m">${ligne('Point relais', rel, 0)}${ligne('Domicile', dom, domMoy)}${alerte}</span></p></div>`;
+}
+
 export function pageListe(liste, onglet, qui, message, config = { active: false, manque: [] }) {
   const compte = k => k === 'toutes' ? liste.length : k === 'encours' ? liste.filter(r => EN_COURS.includes(r.e)).length : liste.filter(r => r.e === k).length;
   const filtre = onglet === 'toutes' ? liste : onglet === 'encours' ? liste.filter(r => EN_COURS.includes(r.e)) : liste.filter(r => r.e === onglet);
@@ -698,6 +937,7 @@ ${message ? `<p class="msg">${echap(message)}</p>` : ''}
 ${filtre.length ? `<ul class="cmds">${cartes}</ul>` : `<div class="carte vide"><h2>${titreVide}</h2><p class="m" style="margin:0">Les nouvelles commandes payées arrivent ici automatiquement, et vous êtes prévenu par e-mail.</p></div>`}
 <div class="outils">
 <div class="carte outil"><p><b>Commandes manquantes&nbsp;?</b><br><span class="m">Ajoute les commandes payées des 90 derniers jours qui ne sont pas encore ici. Aucun e-mail n’est envoyé.</span></p><form method="post" action="/atelier/synchro"><button class="sec">Récupérer les commandes Stripe</button></form></div>
+${bilanFrais(liste)}
 <div class="carte outil"><p><b>Étiquettes prépayées Mondial Relay</b><br><span class="m">${config.active ? `<b style="color:var(--vert)">Actives</b>${config.test ? ' · environnement de test' : ''}` : `Pas encore actives. Il manque&nbsp;: ${config.manque.map(echap).join(', ')}.`}</span></p><form method="post" action="/atelier/boxtal"><button class="sec">Tester Boxtal</button></form></div>
 <p class="m" style="margin:0">Une commande passe « à surveiller » quand elle reste trop longtemps dans une étape&nbsp;: ${Object.entries(ALERTES).map(([e, j]) => `${ETAPES[e].atelier.toLowerCase()} ${j} j`).join(' · ')}.</p>
 </div>`, qui);
@@ -732,24 +972,67 @@ ${e.suivi && e.suivi.numero ? `<dt>Suivi</dt><dd>${echap(e.suivi.numero)}${e.sui
 ${e.statut !== 'annulee' && !e.depose ? '<p class="m" style="margin:0">Annuler rembourse l’étiquette chez Boxtal tant que le colis n’est pas déposé, et permet au client d’en créer une nouvelle (autre adresse, autre poids).</p>' : ''}</div>`;
 }
 
+/* Envoi du souvenir au client : où, étiquette à imprimer, suivi, et ce que coûtent les envois. */
+function carteEnvoi(c, config) {
+  const d = c.destination, x = c.envoi && c.envoi.statut !== 'annulee' ? c.envoi : null;
+  const form = (action, libelle, cls) => `<form method="post" action="/atelier/action" enctype="multipart/form-data"><input type="hidden" name="c" value="${echap(c.session)}"><input type="hidden" name="action" value="${action}"><button class="${cls || 'sec'}">${libelle}</button></form>`;
+  const ou = d ? (d.mode === 'relais' && d.point ? `Point relais ${d.point.nom}, ${d.point.adresse} (${d.point.code})` : `${d.adresse.rue}${d.adresse.complement ? ', ' + d.adresse.complement : ''}, ${d.adresse.cp} ${d.adresse.ville}`) : '';
+  const fr = frais(c);
+  const lignesFrais = [fr.aller ? `Envoi des vêtements · ${euros(fr.aller)} HT` : '', fr.retour ? `Retour du souvenir · ${euros(fr.retour)} HT` : '', fr.paye ? `Payé par le client (retour à domicile) · ${euros(fr.paye)} TTC` : ''].filter(Boolean);
+  const bilan = fr.cout ? `<dt>Frais d’envoi</dt><dd>${lignesFrais.map(echap).join('<br>')}<br><b>Coût pour Lignée · ≈ ${euros(Math.max(0, Math.round(fr.cout * 1.2) - fr.paye))} TTC</b></dd>` : '';
+  if (!config.active && !d && !x) return '';
+  return `<div class="carte${x && x.statut === 'prete' && c.etape !== 'expediee' && c.etape !== 'livree' ? ' or' : ''}"><h2>Envoi au client</h2><dl>
+<dt>Retour</dt><dd>${c.livraison === 'domicile' ? 'à domicile (option payée)' : 'en point relais (inclus)'}</dd>
+<dt>Où</dt><dd>${d ? echap(ou) + `<br><span class="m">${echap(d.adresse.prenom + ' ' + d.adresse.nom)} · ${echap(d.adresse.telephone || '')}</span>` : `<span class="badge alerte">pas encore indiqué par le client</span>`}</dd>
+${x ? `<dt>Étiquette</dt><dd>${echap(x.nomOffre)} · ${echap(dateFr(x.date, true))}${x.prixHT != null ? ' · ' + euros(Math.round(x.prixHT * 100)) + ' HT' : ''}</dd>
+<dt>État</dt><dd><span class="badge${x.incident ? ' alerte' : ''}">${echap(x.suivi ? etiquette.ETATS_RETOUR[x.suivi.statut] || x.suivi.statut : x.statut === 'prete' ? 'À imprimer et déposer' : 'En préparation chez Boxtal')}</span>${x.suivi && x.suivi.numero ? ` · ${echap(x.suivi.numero)}${x.suivi.lien ? ` · <a href="${echap(x.suivi.lien)}" target="_blank">suivre</a>` : ''}` : ''}</dd>` : ''}
+${bilan}</dl>
+${x ? `<div class="boutons">${x.statut === 'prete' ? `<a class="bouton" href="${lienRetourAtelier(c.session)}" target="_blank">Imprimer l’étiquette de retour</a>` : ''}${form('retour-relire', 'Actualiser le suivi')}${!x.suivi || x.suivi.statut === 'ANNOUNCED' ? form('retour-annuler', 'Annuler l’étiquette') : ''}</div>
+${x.statut === 'prete' && (!x.suivi || x.suivi.statut === 'ANNOUNCED') ? `<p class="m" style="margin:0">Déposez le colis ${x.transporteur === 'mondialrelay' ? 'au Lidl ou dans n’importe quel point Mondial Relay' : x.transporteur === 'colissimo' ? 'dans un bureau de poste' : 'chez le transporteur'} : le client est prévenu seul au dépôt, puis à l’arrivée.</p>` : ''}` : !d && ETAPES_RETOUR_OUVERTES.includes(c.etape) ? `<div class="boutons">${form('relancer', c.livraison === 'domicile' ? 'Redemander son adresse' : 'Redemander son point relais')}</div>` : ''}</div>`;
+}
+
 export function pageCommande(c, qui, message, erreur, config = { active: false, manque: [] }) {
-  const idx = PARCOURS.indexOf(c.etape);
-  const nomEtape = e => e === 'payee' ? 'Payée' : e === 'proposition' ? 'Accord du client' : ETAPES[e].client;
+  const idx = PARCOURS.indexOf(SUR_FRISE(c.etape));
+  const nomEtape = e => e === 'payee' ? 'Payée' : ETAPES[e].client;
   const frise = c.etape === 'annulee' ? ''
     : `<div class="frise" aria-hidden="true">${PARCOURS.map((e, i) => `<span class="${i < idx ? 'fait' : i === idx ? 'ici' : ''}">${echap(nomEtape(e))}</span>`).join('')}</div>
 <div class="frise-mobile"><div class="barre">${PARCOURS.map((e, i) => `<i class="${i < idx ? 'fait' : i === idx ? 'ici' : ''}"></i>`).join('')}</div><span class="m">Étape ${idx + 1} sur ${PARCOURS.length}${idx + 1 < PARCOURS.length ? ` · ensuite&nbsp;: ${echap(nomEtape(PARCOURS[idx + 1]).toLowerCase())}` : ''}</span></div>`;
   const lignes = c.lignes.map(l => `${echap(l.libelle)}${l.quantite > 1 ? ' × ' + l.quantite : ''} · ${euros(l.montant)}`).join('<br>');
   const actions = [];
-  if (c.etape === 'payee') actions.push(formAction(c, 'recus', 'Vêtements reçus', { or: true, aide: 'Le client reçoit « Nous avons bien reçu ses vêtements », avec vos photos. Une photo des vêtements à l’arrivée rassure beaucoup.', placeholder: 'Le pull bleu et la chemise à carreaux sont bien arrivés, en parfait état.' }));
-  if (['recus', 'proposition'].includes(c.etape)) actions.push(formAction(c, 'proposition', c.etape === 'proposition' ? 'Envoyer une nouvelle proposition' : 'Envoyer la proposition', { or: c.etape === 'recus', requis: true, labelMessage: 'Votre proposition (obligatoire)', aide: 'Le client la voit sur sa page de suivi avec deux boutons : « Je valide » (la commande passe en confection, vous êtes prévenu) ou « Je souhaite changer quelque chose ».', placeholder: 'Le corps dans son pull bleu, les oreilles et la patte dans la chemise à carreaux, avec la poche sur le ventre. Nous gardons le bouton du col.' }));
-  if (c.etape === 'proposition') actions.push(formAction(c, 'valider', 'Le client a donné son accord', { aide: 'Si le client a validé par téléphone ou par e-mail. La commande passe en confection et le client reçoit la confirmation.', photos: false, labelMessage: 'Note ajoutée à l’e-mail (facultatif)' }));
-  if (['recus', 'proposition', 'confection'].includes(c.etape)) actions.push(formAction(c, 'nouvelles', 'Envoyer des nouvelles', { or: c.etape === 'confection', aide: 'Photos de la confection, sans changer d’étape.', placeholder: 'Le corps est assemblé, voici les premières photos.' }));
-  if (c.etape === 'confection') actions.push(formAction(c, 'expedier', 'Marquer expédiée', {
+  const vet = AVEC_VETEMENTS(c.objet);
+  const dest = c.destination;
+  const envoiActif = c.envoi && c.envoi.statut !== 'annulee';
+  if (['payee', 'recus'].includes(c.etape)) actions.push(formAction(c, 'recus', vet ? 'Vêtements reçus : démarrer la confection' : 'Démarrer la confection', { or: true,
+    aide: vet ? 'Le client reçoit « Nous avons bien reçu ses vêtements » avec vos photos, et la commande passe en confection.' + (dest ? '' : ' Il lui est aussi demandé où recevoir son souvenir.') : 'Le client est prévenu que la confection commence.',
+    placeholder: 'Le pull bleu et la chemise à carreaux sont bien arrivés, en parfait état.' }));
+  if (['confection', 'proposition'].includes(c.etape) && !envoiActif) {
+    const sans = !config.active;
+    actions.push(formAction(c, 'termine', sans ? 'Terminé' : 'Terminé : créer l’étiquette de retour', { or: true,
+      aide: sans ? 'Étiquettes Boxtal non configurées : utilisez « Expédier autrement » ci-dessous.'
+        : dest ? `L’étiquette est créée chez Boxtal vers ${dest.mode === 'relais' && dest.point ? 'le point relais « ' + echap(dest.point.nom) + ' »' : 'son domicile'}, et vous arrive par e-mail à imprimer. Le client reçoit vos photos ; il est prévenu seul au dépôt, puis à la livraison.`
+        : `Le client n’a pas encore indiqué ${c.livraison === 'domicile' ? 'son adresse' : 'son point relais'} : il reçoit vos photos et le lui est demandé. L’étiquette se crée seule dès qu’il répond.`,
+      labelMessage: 'Un mot au client (facultatif)', placeholder: 'Le voici terminé, avec la poche de sa chemise sur le ventre.' }));
+  }
+  if (envoiActif && ['confection', 'proposition'].includes(c.etape)) {
+    const x = c.envoi;
+    actions.push(`<div class="carte or"><h2>${x.statut === 'prete' ? 'Imprimez l’étiquette et déposez le colis' : 'Étiquette de retour en préparation'}</h2>
+<p class="m" style="margin:0">${x.statut === 'prete' ? `${echap(x.nomOffre)}, vers ${echap(x.vers)}. Déposez-le ${x.transporteur === 'mondialrelay' ? 'au Lidl ou dans n’importe quel point Mondial Relay' : x.transporteur === 'colissimo' ? 'dans un bureau de poste' : 'chez le transporteur'}&nbsp;: la suite se fait seule (client prévenu au dépôt, puis « Livrée » à la remise).` : 'Boxtal prépare le PDF, il arrive aussi par e-mail. Actualisez dans un instant.'}</p>
+${x.statut === 'prete' ? `<a class="bouton" href="${lienRetourAtelier(c.session)}" target="_blank">Imprimer l’étiquette de retour</a>` : `<a class="bouton sec" href="/atelier/commande?c=${encodeURIComponent(c.session)}">Actualiser</a>`}</div>`);
+  }
+  if (c.etape === 'expediee' && envoiActif) actions.push(`<div class="carte"><h2>Rien à faire</h2><p class="m" style="margin:0">Le colis est en route${c.envoi.suivi ? ' (' + echap(etiquette.ETATS_RETOUR[c.envoi.suivi.statut] || c.envoi.suivi.statut).toLowerCase() + ')' : ''}. La commande passe seule en « Livrée » quand le client le reçoit.</p></div>`);
+  if (['recus', 'proposition', 'confection'].includes(c.etape)) actions.push(`<details class="carte"><summary>Envoyer des nouvelles (photos en cours)</summary>${formAction(c, 'nouvelles', 'Envoyer des nouvelles', { aide: 'Photos de la confection, sans changer d’étape.', placeholder: 'Le corps est assemblé, voici les premières photos.' }).replace('class="carte" data-photos', 'data-photos')}</details>`);
+  if (['confection', 'proposition'].includes(c.etape)) actions.push(`<details class="carte"><summary>Demander une validation au client (gravure, doute)</summary>${formAction(c, 'proposition', 'Demander la validation', { requis: true, labelMessage: 'Ce que vous lui proposez (obligatoire)', aide: 'Facultatif. Le client voit votre message et vos photos avec « Je valide » ou « Je souhaite changer quelque chose » ; vous êtes prévenu de sa réponse.', placeholder: 'Voici l’épreuve de la gravure : « Papi · 1938-2026 ». Elle vous convient ?' }).replace('class="carte" data-photos', 'data-photos')}</details>`);
+  if (c.etape === 'proposition') actions.push(formAction(c, 'valider', 'Le client a donné son accord', { aide: 'S’il a validé par téléphone ou par e-mail.', photos: false, labelMessage: 'Note ajoutée à l’e-mail (facultatif)' }));
+  if (['confection', 'proposition'].includes(c.etape)) actions.push(`<details class="carte"><summary>Expédier autrement (sans étiquette automatique)</summary>${formAction(c, 'expedier', 'Marquer expédiée', {
     avant: `<label>Transporteur<select name="transporteur">${Object.entries(TRANSPORTEURS).map(([k, v]) => `<option value="${k}">${echap(v[0])}</option>`).join('')}</select></label>
 <label>Numéro de suivi<input type="text" name="suivi" autocomplete="off"></label>
 <label>Lien de suivi (seulement pour « Autre transporteur »)<input type="text" name="lien" placeholder="https://…"></label>`,
-    aide: 'Le client reçoit le numéro et le lien de suivi.' }));
-  if (c.etape === 'expediee') actions.push(formAction(c, 'livrer', 'Marquer livrée', { message: false, photos: false, prevenir: false, aide: 'Le client peut aussi le confirmer lui-même depuis sa page. L’invitation à donner son avis part quelques jours après.' }));
+    aide: 'Si vous déposez le colis vous-même, sans l’étiquette Boxtal. Le client reçoit le numéro et le lien de suivi.' }).replace('class="carte" data-photos', 'data-photos')}</details>`);
+  if (c.etape === 'expediee') {
+    const f = formAction(c, 'livrer', 'Marquer livrée', { message: false, photos: false, prevenir: false,
+      aide: envoiActif ? 'Seulement si le transporteur ne le signale pas. Le client peut aussi le confirmer depuis sa page.' : 'Le client peut aussi le confirmer lui-même depuis sa page. L’invitation à donner son avis part quelques jours après.' });
+    actions.push(envoiActif ? `<details class="carte"><summary>Marquer livrée à la main</summary>${f.replace('class="carte" data-photos', 'data-photos')}</details>` : f);
+  }
   if (ANNULABLE_ATELIER.includes(c.etape)) actions.push(`<details class="carte"><summary>Annuler la commande</summary>${formAction(c, 'annuler', 'Annuler la commande', {
     danger: true, photos: false, titre: 'Annuler',
     avant: `<label class="case"><input type="checkbox" name="rembourser" value="oui" checked> Rembourser intégralement (${euros(c.total)}) par Stripe</label><label class="case"><input type="checkbox" name="confirmer" value="oui" required> Je confirme l’annulation</label>`,
@@ -786,7 +1069,8 @@ ${c.expedition ? `<dt>Expédition</dt><dd>${echap((TRANSPORTEURS[c.expedition.tr
 ${c.telephone ? `<dt>Téléphone</dt><dd><a href="tel:${echap(c.telephone)}">${echap(c.telephone)}</a></dd>` : ''}
 ${c.adresse ? `<dt>Adresse</dt><dd>${echap(c.adresse)}</dd>` : ''}
 </dl><p class="liens" style="margin:0"><a href="${lienSuivi(c.session)}" target="_blank">Voir sa page de suivi ↗</a><a href="https://dashboard.stripe.com/${c.session.startsWith('cs_test_') ? 'test/' : ''}payments/${echap(c.paiement)}" target="_blank">Paiement dans Stripe ↗</a></p></div>
-${carteEtiquette(c, config)}
+${c.etiquette || (AVEC_VETEMENTS(c.objet) && c.etape === 'payee') ? carteEtiquette(c, config) : ''}
+${carteEnvoi(c, config)}
 <div class="carte"><h2>Historique</h2><ul class="journal">${journal}</ul></div>
 </div><div class="colonne actions">${!['livree', 'annulee'].includes(c.etape) ? '<h2 class="m" style="font:600 12px/1 Inter,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--or-t);margin:4px 0 -4px">À faire</h2>' : ''}${actions.join('')}</div></div>
 <script>
@@ -820,12 +1104,47 @@ export async function actionAtelier(env, ctx, stripe, c, champs, photos, qui) {
   let mail = null, retour = '';
   const exiger = (etapes, nom) => { if (!etapes.includes(c.etape)) throw new Error(`Action « ${nom} » impossible à l’étape « ${ETAPES[c.etape].client} ».`); };
   if (action === 'recus') {
-    exiger(['payee'], 'Vêtements reçus');
-    passer(c, 'recus', entree); mail = 'recus'; retour = 'Vêtements reçus enregistrés.';
+    exiger(['payee', 'recus'], 'Vêtements reçus');
+    if (c.etape === 'payee') passer(c, 'recus', entree);
+    passer(c, 'confection', { par: 'systeme', texte: 'La confection commence.', mail: prevenir });
+    mail = 'recus'; retour = 'C’est noté : la commande est en confection' + (prevenir ? ', le client a reçu vos photos.' : '.');
+  } else if (action === 'termine') {
+    exiger(['confection', 'proposition'], 'Terminé');
+    if (!etiquette.configuree(env)) throw new Error('Étiquettes Boxtal non configurées : utilisez « Expédier autrement ».');
+    c.termine = new Date().toISOString();
+    passer(c, null, { type: 'nouvelles', ...entree, titre: 'Souvenir terminé' });
+    await ecrire(env, c);
+    if (c.destination) {
+      retour = await creerRetour(env, c);
+      mail = 'termine';
+    } else {
+      mail = 'destination';
+      retour = `Bravo. Le client n’a pas encore indiqué ${c.livraison === 'domicile' ? 'son adresse' : 'son point relais'} : il vient de recevoir la demande avec vos photos, et l’étiquette se créera seule dès qu’il répond (vous la recevrez par e-mail).`;
+      if (!prevenir) retour += ' Attention : « Envoyer l’e-mail » n’était pas coché, il n’est pas prévenu.';
+    }
+  } else if (action === 'relancer') {
+    if (c.destination) throw new Error('Le client a déjà indiqué où recevoir son souvenir.');
+    await envoyerMail(env, mailClient(c, c.termine ? 'destination' : 'recus'), `suivi-relance-${c.session}-${c.journal.length}`);
+    passer(c, null, { type: 'note', par: qui, texte: 'Client relancé pour son adresse de retour.' });
+    retour = 'Demande renvoyée au client.';
+  } else if (action === 'retour-relire') {
+    if (!c.envoi) throw new Error('Aucune étiquette de retour.');
+    await actualiserRetour(env, c, true);
+    const t = c.envoi.suivi;
+    retour = 'Suivi actualisé : ' + (t ? etiquette.ETATS_RETOUR[t.statut] || t.statut : c.envoi.statut === 'prete' ? 'étiquette prête, colis pas encore déposé' : 'étiquette en préparation') + '.';
+  } else if (action === 'retour-annuler') {
+    const x = c.envoi;
+    if (!x || x.statut === 'annulee') throw new Error('Aucune étiquette de retour à annuler.');
+    if (x.suivi && x.suivi.statut !== 'ANNOUNCED') throw new Error('Le colis est déjà déposé : l’étiquette ne peut plus être annulée.');
+    await etiquette.annulerEtiquette(env, x.id);
+    x.statut = 'annulee';
+    await env.AVIS.delete('retour:' + c.session);
+    passer(c, null, { type: 'note', par: qui, texte: 'Étiquette de retour annulée chez Boxtal. Le client peut corriger son adresse ; « Terminé » en recrée une.' });
+    retour = 'Étiquette de retour annulée (remboursée par Boxtal). Le client peut modifier son adresse depuis sa page.';
   } else if (action === 'proposition') {
-    exiger(['recus', 'proposition'], 'Proposition');
-    if (message.length < 10) throw new Error('Écrivez la proposition (quelques lignes).');
-    passer(c, 'proposition', entree); mail = 'proposition'; retour = 'Proposition envoyée. Vous serez prévenu de la réponse du client.';
+    exiger(['recus', 'confection', 'proposition'], 'Validation');
+    if (message.length < 10) throw new Error('Écrivez ce que vous proposez (quelques lignes).');
+    passer(c, 'proposition', entree); mail = 'proposition'; retour = 'Demande de validation envoyée. Vous serez prévenu de la réponse du client.';
   } else if (action === 'valider') {
     exiger(['proposition'], 'Accord du client');
     passer(c, 'confection', { ...entree, texte: 'Accord du client enregistré par l’atelier.' + (message ? '\n' + message : '') }); mail = 'confection'; retour = 'Commande passée en confection.';
@@ -834,7 +1153,7 @@ export async function actionAtelier(env, ctx, stripe, c, champs, photos, qui) {
     if (!message && !ids.length) throw new Error('Ajoutez un message ou une photo.');
     passer(c, null, { type: 'nouvelles', ...entree }); mail = 'nouvelles'; retour = 'Nouvelles envoyées.';
   } else if (action === 'expedier') {
-    exiger(['confection'], 'Expédiée');
+    exiger(['confection', 'proposition'], 'Expédiée');
     const tr = TRANSPORTEURS[champs.transporteur] ? champs.transporteur : 'autre';
     const numero = propre(champs.suivi, 60).replace(/\s+/g, '');
     let lien = propre(champs.lien, 400);
@@ -846,6 +1165,7 @@ export async function actionAtelier(env, ctx, stripe, c, champs, photos, qui) {
   } else if (action === 'livrer') {
     exiger(['expediee'], 'Livrée');
     passer(c, 'livree', { par: qui, texte: 'Livraison confirmée par l’atelier.' }); retour = 'Commande marquée livrée.';
+    if (c.envoi) c.envoi.fini = new Date().toISOString();
   } else if (action === 'annuler') {
     exiger(ANNULABLE_ATELIER, 'Annuler');
     if (champs.confirmer !== 'oui') throw new Error('Cochez la confirmation pour annuler.');
@@ -979,8 +1299,21 @@ async function routeAtelier(req, env, ctx, url, outils) {
       return redirection('/atelier?ok=' + encodeURIComponent(`Échec du test Boxtal (${etape}) : ${e.message}`));
     }
   }
+  if (url.pathname === '/atelier/retour' && req.method === 'GET') {
+    const id = url.searchParams.get('c') || '';
+    if (!ID_SESSION.test(id)) return new Response('Introuvable', { status: 404 });
+    let r = await env.AVIS.getWithMetadata('retour:' + id, 'arrayBuffer');
+    if (!r.value) {
+      const c = await lire(env, id);
+      if (c && c.envoi && c.envoi.statut === 'attente') { await preparerRetour(env, c).catch(() => {}); r = await env.AVIS.getWithMetadata('retour:' + id, 'arrayBuffer'); }
+    }
+    if (!r.value) return new Response('Étiquette pas encore prête : réessayez dans un instant.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    const c = await lire(env, id);
+    return new Response(r.value, { headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="Retour-Lignee-${(c && c.numero) || 'commande'}.pdf"`, 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex' } });
+  }
   if (url.pathname === '/atelier/commande' && req.method === 'GET') {
     const c = await lire(env, url.searchParams.get('c'));
+    if (c && c.envoi && etiquette.configuree(env)) await actualiserRetour(env, c).catch(e => console.error('retour', c.numero, e.message));
     if (!c) return pageHtml(page('Introuvable', '<p class="err">Commande introuvable.</p><p><a href="/atelier">← Toutes les commandes</a></p>', qui), 404);
     return pageHtml(pageCommande(c, qui, url.searchParams.get('ok') || url.searchParams.get('err') || '', !!url.searchParams.get('err'), { active: etiquette.configuree(env), manque: etiquette.manque(env) }));
   }

@@ -201,6 +201,107 @@ export async function annulerEtiquette(env, id) {
   return boxtal(env, 'DELETE', `/v3.1/shipping-order/${encodeURIComponent(id)}`);
 }
 
+/* ---------- Retour du souvenir vers le client ---------- */
+
+/* Offres Boxtal essayées dans l'ordre pour le retour, de la moins chère à la plus chère. Le code qui marche est gardé
+   30 jours (boxtal:offre-<mode>). Les codes « domicile » ne sont pas publiés par Boxtal : si l'un est refusé comme
+   inconnu, le suivant est essayé (CHRP-Chrono18 est utilisé en production par d'autres boutiques). */
+export const OFFRES_RETOUR = {
+  relais: [{ code: 'MONR-CpourToi', nom: 'Mondial Relay', transporteur: 'mondialrelay' }],
+  domicile: [
+    { code: 'MONR-DomicileFrance', nom: 'Mondial Relay à domicile', transporteur: 'mondialrelay' },
+    { code: 'POFR-ColissimoAccess', nom: 'Colissimo', transporteur: 'colissimo' },
+    { code: 'CHRP-Chrono18', nom: 'Chronopost', transporteur: 'chronopost' }
+  ]
+};
+/* Colis du souvenir fini (un doudou, un coussin ou un cadre tiennent dans ce carton). */
+const COLIS_RETOUR = { kg: 1, dim: [30, 25, 15] };
+/* Valeur déclarée du retour : le prix payé, plafonné (sans assurance). */
+const valeurRetour = c => Math.max(20, Math.min(150, Math.round((c.total || 0) / 100)));
+
+/* Points relais Mondial Relay proches de l'adresse du client (pour recevoir son souvenir). */
+export async function pointsRelais(env, cp, ville, rue) {
+  if (!/^\d{5}$/.test(String(cp || ''))) throw new Error('Le code postal doit compter 5 chiffres.');
+  const q = new URLSearchParams({ shippingOfferCode: OFFRES_RETOUR.relais[0].code, operationType: 'ARRIVAL', postalCode: cp, countryIsoCode: 'FR', ...(ville ? { city: net(ville, 40) } : {}), ...(rue ? { street: net(rue, 70) } : {}) });
+  const liste = await boxtal(env, 'GET', '/v3.2/parcel-point-by-shipping-offer?' + q);
+  return (Array.isArray(liste) ? liste : []).map(x => ({ p: (x && x.parcelPoint) || x, d: x && x.distanceFromSearchLocation })).filter(x => x.p && x.p.code).slice(0, 12).map(({ p, d }) => {
+    const l = p.location || {};
+    return { code: String(p.code), nom: net(p.name, 60), adresse: [net(l.street, 70), [l.postalCode, net(l.city, 40)].filter(Boolean).join(' ')].filter(Boolean).join(', '), distance: typeof d === 'number' ? d : null };
+  });
+}
+
+/* Commande l'étiquette du souvenir : du point de réception de Lignée vers le client (point relais ou domicile).
+   dest : { mode: 'relais'|'domicile', point: {code,nom,adresse}, adresse: {prenom,nom,telephone,rue,complement,cp,ville} } */
+export async function commanderRetour(env, c, dest) {
+  const a = dest.adresse || {};
+  const tel = telephone(a.telephone);
+  if (!a.prenom || !a.nom || !tel) throw new Error('Nom ou téléphone du client manquant pour le retour.');
+  if (dest.mode === 'relais' && !(dest.point && dest.point.code)) throw new Error('Le client n’a pas encore choisi son point relais.');
+  if (!(a.rue && /^\d{5}$/.test(a.cp || '') && a.ville)) throw new Error('Adresse du client incomplète.');
+  const cat = await categorie(env);
+  const corpsPour = code => ({
+    shippingOfferCode: code,
+    labelType: 'PDF_A4',
+    insured: false,
+    shipment: {
+      externalId: c.numero + '-R',
+      ...(dest.mode === 'relais' ? { pickupPointCode: dest.point.code } : {}),
+      fromAddress: {
+        type: 'BUSINESS',
+        contact: { firstName: env.RECEPTION_PRENOM, lastName: env.RECEPTION_NOM, email: EMAIL_RECEPTION, phone: telephone(env.RECEPTION_TELEPHONE) || env.RECEPTION_TELEPHONE, company: 'Lignée' },
+        location: { street: RECEPTION_POINT.rue, postalCode: RECEPTION_POINT.cp, city: RECEPTION_POINT.ville, countryIsoCode: 'FR' }
+      },
+      toAddress: {
+        type: 'RESIDENTIAL',
+        contact: { firstName: a.prenom, lastName: a.nom, email: c.email || EMAIL_RECEPTION, phone: tel },
+        location: { street: a.rue, postalCode: a.cp, city: a.ville, countryIsoCode: 'FR' },
+        ...(dest.mode === 'domicile' && a.complement ? { additionalInformation: a.complement } : {})
+      },
+      packages: [{
+        type: 'PARCEL', weight: COLIS_RETOUR.kg, length: COLIS_RETOUR.dim[0], width: COLIS_RETOUR.dim[1], height: COLIS_RETOUR.dim[2],
+        value: { value: valeurRetour(c), currency: 'EUR' },
+        content: { id: cat, description: 'Souvenir textile fait main' },
+        externalId: c.numero + '-R'
+      }]
+    }
+  });
+  const mode = dest.mode === 'domicile' ? 'domicile' : 'relais';
+  const garde = await env.AVIS.get('boxtal:offre-' + mode);
+  const offres = [...OFFRES_RETOUR[mode]].sort((x, y) => (y.code === garde) - (x.code === garde));
+  let derniere;
+  for (const offre of offres) {
+    try {
+      const o = await boxtal(env, 'POST', '/v3.1/shipping-order', corpsPour(offre.code));
+      if (!o || !o.id) throw new Error('Boxtal n’a pas renvoyé de numéro de commande.');
+      if (offre.code !== garde) await env.AVIS.put('boxtal:offre-' + mode, offre.code, { expirationTtl: 30 * 86400 });
+      return {
+        id: String(o.id), statut: 'attente', date: new Date().toISOString(), offre: offre.code, nomOffre: offre.nom, transporteur: offre.transporteur, mode,
+        prixHT: o.deliveryPriceExclTax && o.deliveryPriceExclTax.value !== undefined ? Number(o.deliveryPriceExclTax.value) : null,
+        vers: mode === 'relais' ? `${dest.point.nom}, ${dest.point.adresse}` : `${a.rue}${a.complement ? ', ' + a.complement : ''}, ${a.cp} ${a.ville}`,
+        suivi: null
+      };
+    } catch (e) {
+      derniere = e;
+      // Offre inconnue ou indisponible : on essaie la suivante. Toute autre erreur (adresse, téléphone…) s'arrête là.
+      if (!(e instanceof ErreurBoxtal && e.statut < 500 && /offer|offre|shippingOffer/i.test(e.message))) throw e;
+    }
+  }
+  throw derniere || new Error('Aucune offre de transport disponible.');
+}
+
+/* Libellés des états de suivi, pour le colis qui part vers le client. */
+export const ETATS_RETOUR = {
+  ANNOUNCED: 'Étiquette créée, colis à déposer',
+  SHIPPED: 'Colis déposé',
+  IN_TRANSIT: 'En chemin vers le client',
+  OUT_FOR_DELIVERY: 'En cours de livraison',
+  FAILED_ATTEMPT: 'Livraison reportée',
+  REACHED_DELIVERY_PICKUP_POINT: 'Disponible au point relais du client',
+  DELIVERED: 'Livré',
+  RETURNED: 'Revenu à l’atelier',
+  EXCEPTION: 'Incident de transport'
+};
+
 /* Libellés des états de suivi Boxtal. */
 export const ETATS_COLIS = {
   ANNOUNCED: 'Étiquette créée, colis pas encore déposé',

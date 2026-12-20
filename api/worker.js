@@ -323,7 +323,7 @@ export async function confirmer(env, id) {
   }
   if (!env.RESEND_API_KEY) return 'RESEND_API_KEY absente';
   const c = commande(s);
-  c.etiquette = etiquetteConfiguree(env);
+  c.etiquette = etiquetteConfiguree(env) && ['doudou', 'coussin', 'cadre'].includes(c.objet);
   if (!c.email) return 'sans e-mail';
   // Sans facture (retard ou erreur Stripe), l'e-mail part quand même.
   c.facture = await facture(env, s).catch(e => { console.error('facture', s.id, e.message); return {}; });
