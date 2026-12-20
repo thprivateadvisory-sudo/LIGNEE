@@ -165,6 +165,8 @@ Seuls les clients dont la commande est payée peuvent laisser un avis. Les avis 
 3. **Il reçoit aussitôt, sans rien faire de votre côté**, l'e-mail « Merci pour votre commande » avec : le récapitulatif, **sa facture Stripe en PDF jointe** + bouton « Voir ma facture en ligne », le bloc « Votre choix », et la suite en 5 étapes (nous vous écrivons, vous nous confiez ses vêtements, nous validons ensemble, nous cousons, vous le recevez).
 4. **Lignée reçoit** l'avis de commande Web3Forms avec le modèle et la personnalisation. Tout est aussi dans Stripe (paiement → métadonnées).
 
-Seul geste restant : l'e-mail sous 24 h avec l'adresse d'envoi des vêtements.
+Délai de confection du doudou : **une semaine** après réception des vêtements (`DELAIS` dans `api/mail.js`, et texte de `doudou.html`).
+
+Seul geste restant : l'e-mail sous 24 h avec l'adresse d'envoi des vêtements. **Pour le supprimer**, remplir `ADRESSE_ENVOI` dans `api/mail.js` (une ligne par élément, ex. `['Lignée · Atelier', '12 rue …', '75000 Paris']`) : l'adresse, les consignes d'emballage et le numéro de commande sont alors donnés dès la confirmation, et l'étape « Nous vous écrivons » disparaît.
 
 **À régler dans Stripe** : la facture affiche le nom public et l'adresse du compte Stripe (actuellement ceux d'une autre activité). Stripe → Paramètres → Informations publiques sur l'entreprise / Factures : mettre « Lignée » ; idéalement un compte Stripe dédié à Lignée une fois la société créée, avec SIREN et mention TVA.

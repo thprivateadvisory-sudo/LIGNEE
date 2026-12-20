@@ -50,17 +50,33 @@ export function commande(s) {
     total: s.amount_total,
     relais: m.livraison !== 'domicile',
     lignes,
-    choix: choixClient(m)
+    choix: choixClient(m),
+    objet: m.objet || ''
   };
 }
 
-const ETAPES = [
-  ['Nous vous écrivons', 'Sous 24 h ouvrées : l’adresse pour nous confier ses vêtements et le délai de confection.'],
-  ['Vous nous confiez ses vêtements', 'Par envoi suivi (Colissimo ou point relais), avec notre guide d’envoi. Nous vous envoyons une photo dès leur arrivée.'],
-  ['Nous validons ensemble', 'Le modèle, les tissus et la broderie : nous vous disons ce qui sera utilisé avant toute coupe.'],
-  ['Nous cousons à la main', 'Des photos vous sont envoyées pendant la confection.'],
-  ['Vous le recevez', 'Avec les tissus restants et une carte signée.']
-];
+/* Délai de confection par objet, compté à partir de la réception des vêtements (CGV art. 5).
+   Objet absent : délai donné par e-mail. */
+export const DELAIS = { doudou: 'une semaine' };
+
+/* Adresse où le client envoie les vêtements. Tant qu'elle est vide, l'e-mail dit « nous vous écrivons
+   sous 24 h avec l'adresse ». Une fois remplie (une ligne par élément), elle est donnée directement :
+   plus aucun e-mail à écrire à la main. Ex. ['Lignée · Atelier', '12 rue …', '75000 Paris']. */
+export const ADRESSE_ENVOI = [];
+
+export function etapes(c) {
+  const delai = DELAIS[c.objet];
+  const couture = delai ? `Comptez ${delai} après l’arrivée de ses vêtements. Des photos vous sont envoyées pendant la confection.` : 'Des photos vous sont envoyées pendant la confection.';
+  const debut = ADRESSE_ENVOI.length
+    ? [['Vous nous envoyez ses vêtements', 'Quand vous êtes prêt, à l’adresse ci-dessous, en envoi suivi. Répondez à cet e-mail avec le numéro de suivi : nous vous envoyons une photo dès leur arrivée.']]
+    : [['Nous vous écrivons', 'Sous 24 h ouvrées : l’adresse pour nous confier ses vêtements.'],
+       ['Vous nous confiez ses vêtements', 'Par envoi suivi (Colissimo ou point relais). Nous vous envoyons une photo dès leur arrivée.']];
+  return [...debut,
+    ['Nous validons ensemble', 'Le modèle, les tissus et la broderie : nous vous disons ce qui sera utilisé avant toute coupe.'],
+    ['Nous cousons à la main', couture],
+    ['Vous le recevez', 'Avec les tissus restants et une carte signée.']];
+}
+export const EMBALLAGE = 'Pliez les vêtements dans un sac propre et fermé, puis dans un carton ou une enveloppe matelassée. Glissez une feuille avec votre nom, votre téléphone et votre numéro de commande.';
 
 export function sujet(c) {
   return 'Merci pour votre commande' + (c.numero ? ' ' + c.numero : '') + ' · Lignée';
@@ -80,7 +96,8 @@ export function texte(c) {
     '',
     ...(c.choix && c.choix.length ? ['Votre choix :', ...c.choix.map(x => `${x[0]} : ${x[1]}`), 'Rien n’est figé : vous pouvez tout changer en répondant à cet e-mail.', ''] : []),
     'La suite :',
-    ...ETAPES.map((e, i) => `${i + 1}. ${e[0]}. ${e[1]}`),
+    ...etapes(c).map((e, i) => `${i + 1}. ${e[0]}. ${e[1]}`),
+    ...(ADRESSE_ENVOI.length ? ['', 'Adresse d’envoi des vêtements :', ...ADRESSE_ENVOI, `Indiquez votre numéro de commande ${c.numero}. ${EMBALLAGE}`] : []),
     '',
     'Une question ? Répondez simplement à cet e-mail, en gardant votre numéro de commande.',
     '',
@@ -99,7 +116,17 @@ export function html(c) {
                 <td align="right" style="padding:10px 0 10px 16px;border-bottom:1px solid ${LIGNE};font-family:${SANS};font-size:14px;line-height:20px;color:${NUIT};white-space:nowrap;${fort ? 'font-weight:600;' : ''}">${d}</td>
               </tr>`;
   const articles = c.lignes.map(l => ligne(echap(l.libelle) + (l.quantite > 1 ? ' &times;&nbsp;' + l.quantite : ''), euros(l.montant))).join('');
-  const etapes = ETAPES.map((e, i) => `
+  const adresse = ADRESSE_ENVOI.length ? `
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 24px;background:${IVOIRE};border:1px solid ${LIGNE};border-left:3px solid ${OR};">
+                <tr>
+                  <td style="padding:18px 22px;font-family:${SANS};font-size:14px;line-height:21px;color:${ARDOISE};">
+                    <p style="margin:0 0 6px;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:${OR_TEXTE};">Adresse d’envoi des vêtements</p>
+                    <p style="margin:0 0 10px;font-family:${SERIF};font-size:19px;line-height:25px;color:${NUIT};">${ADRESSE_ENVOI.map(echap).join('<br>')}</p>
+                    <p style="margin:0;">${echap(EMBALLAGE)} Votre numéro&nbsp;: <strong style="color:${NUIT};">${echap(c.numero)}</strong>.</p>
+                  </td>
+                </tr>
+              </table>` : '';
+  const etapesHtml = etapes(c).map((e, i) => `
               <tr>
                 <td valign="top" width="36" style="padding:0 0 18px 0;">
                   <div style="width:26px;height:26px;border:1px solid ${OR};border-radius:13px;text-align:center;font-family:${SERIF};font-size:15px;line-height:26px;color:${OR_TEXTE};">${i + 1}</div>
@@ -152,7 +179,7 @@ export function html(c) {
               <p style="margin:0 0 10px;font-family:${SANS};font-size:12px;letter-spacing:2px;text-transform:uppercase;color:${OR_TEXTE};">Commande confirmée</p>
               <h1 class="titre" style="margin:0 0 22px;font-family:${SERIF};font-size:36px;line-height:42px;font-weight:500;color:${NUIT};">Merci pour votre commande${c.prenom ? ', ' + echap(c.prenom) : ''}.</h1>
               <p style="margin:0 0 14px;font-family:${SANS};font-size:15px;line-height:24px;color:${ARDOISE};">Votre paiement est bien reçu. Nous savons ce que représentent les vêtements que vous allez nous confier&nbsp;: ils seront traités avec le plus grand soin, à la main, du premier au dernier point.</p>
-              <p style="margin:0 0 30px;font-family:${SANS};font-size:15px;line-height:24px;color:${ARDOISE};">Vous n’avez rien à faire pour le moment&nbsp;: <strong style="color:${NUIT};font-weight:600;">nous vous écrivons sous 24&nbsp;h ouvrées</strong> pour la suite.</p>
+              <p style="margin:0 0 30px;font-family:${SANS};font-size:15px;line-height:24px;color:${ARDOISE};">${ADRESSE_ENVOI.length ? `Prochaine étape&nbsp;: <strong style="color:${NUIT};font-weight:600;">envoyez-nous ses vêtements quand vous êtes prêt</strong>, à l’adresse indiquée plus bas.` : `Vous n’avez rien à faire pour le moment&nbsp;: <strong style="color:${NUIT};font-weight:600;">nous vous écrivons sous 24&nbsp;h ouvrées</strong> pour la suite.`}</p>
 
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${IVOIRE};border:1px solid ${LIGNE};">
                 <tr>
@@ -166,8 +193,8 @@ export function html(c) {
               </table>${blocChoix}
 
               <h2 style="margin:36px 0 18px;font-family:${SERIF};font-size:24px;line-height:30px;font-weight:500;color:${NUIT};">La suite</h2>
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${etapes}
-              </table>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${etapesHtml}
+              </table>${adresse}
 
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:8px;">
                 <tr>
