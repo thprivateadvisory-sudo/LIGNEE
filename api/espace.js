@@ -2,7 +2,7 @@
    pour tenir à jour le chiffre d'affaires de Lignée (et de Foyo) sans jamais détenir la clé Stripe.
    Accès réservé : en-tête « Authorization: Bearer <ESPACE_TOKEN> » (secret partagé avec l'Espace). */
 
-function memeJeton(a, b) {
+export function memeJeton(a, b) {
   a = String(a || ''); b = String(b || '');
   if (!a || !b || a.length !== b.length) return false;
   let d = 0;
