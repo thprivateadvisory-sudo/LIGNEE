@@ -75,7 +75,7 @@ function reponse(corps, statut, origine, cache) {
 }
 const origineAdmise = o => !o || ORIGINES.includes(o) || /^http:\/\/localhost(:\d+)?$/.test(o);
 function pageHtml(html, statut = 200) {
-  return new Response(html, { status: statut, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' } });
+  return new Response(html, { status: statut, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY' } });
 }
 
 /* ---------- Avis clients ---------- */

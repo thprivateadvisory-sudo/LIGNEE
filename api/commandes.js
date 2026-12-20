@@ -833,10 +833,12 @@ function redirection(lieu, cookie) {
 
 async function routeAtelier(req, env, ctx, url, outils) {
   const { pageHtml, stripe } = outils;
-  // Formulaires de l'atelier : uniquement depuis l'atelier lui-même.
+  // Formulaires de l'atelier : uniquement depuis l'atelier lui-même. Certains navigateurs envoient
+  // « Origin: null » ; on se fie alors à Sec-Fetch-Site, qui dit si la demande vient de la même adresse.
   if (req.method === 'POST') {
-    const o = req.headers.get('Origin');
-    if (o && o !== url.origin) return pageHtml(page('Refusé', '<p class="err">Origine refusée.</p>'), 403);
+    const o = req.headers.get('Origin'), site = req.headers.get('Sec-Fetch-Site');
+    const meme = o === url.origin || (!o || o === 'null') && (!site || site === 'same-origin');
+    if (!meme) return pageHtml(page('Refusé', '<p class="err">Cette action doit être faite depuis l’atelier. Ouvrez <a href="/atelier">l’atelier</a> et réessayez.</p>'), 403);
   }
   if (url.pathname === '/atelier/connexion' && req.method === 'POST') {
     const f = Object.fromEntries(await req.formData());
