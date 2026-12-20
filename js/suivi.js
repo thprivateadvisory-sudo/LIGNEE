@@ -1,6 +1,7 @@
 /* Lignée · page de suivi de commande (suivi.html?c=<session Stripe>).
    Données et actions servies par le serveur de paiement (api/commandes.js) :
-   GET /suivi?c=…, POST /suivi/action {c, action: valider | modifier | annuler | recu, message}. */
+   GET /suivi?c=…, POST /suivi/action {c, action: valider | modifier | annuler | recu, message},
+   POST /suivi/etiquette (envoi des vêtements), GET /suivi/points + POST /suivi/destination (où recevoir le souvenir). */
 (function(){
   var API='https://lignee-paiement.muddy-fog-dddb.workers.dev';
   var d=document,z=d.getElementById('suivi');if(!z)return;
@@ -33,8 +34,8 @@
       .catch(function(er){if(bouton){bouton.disabled=false;bouton.textContent=bouton.dataset.t;}alert((er.message||'L’envoi n’a pas abouti.')+' Vous pouvez aussi nous écrire à contact@maison-lignee.fr.');});
   }
   var MERCI={
-    valider:'Merci, votre accord est bien enregistré. La confection commence : vous recevez un e-mail de confirmation.',
-    modifier:'Merci, votre demande est transmise à l’atelier. Nous revenons vers vous avec une nouvelle proposition.',
+    valider:'Merci, votre validation est bien enregistrée. Nous continuons : vous recevez un e-mail de confirmation.',
+    modifier:'Merci, votre demande est transmise à l’atelier. Nous revenons vers vous très vite.',
     annuler:'Votre commande est annulée. Vous recevez la confirmation du remboursement par e-mail.',
     recu:'Merci de nous l’avoir confirmé. Nous espérons qu’il vous accompagnera longtemps.'
   };
@@ -52,17 +53,20 @@
       }
       t+='<p class="sv-gris">Dès leur arrivée, nous vous envoyons une photo, ici et par e-mail.</p>';
     }else if(s.etape==='recus'){
-      t='<h2>Nous préparons notre proposition</h2><p>Ses vêtements sont à l’atelier. Nous choisissons avec soin les pièces et les détails à garder, puis nous vous envoyons notre proposition, avec photos.</p><p class="sv-gris">Rien ne sera coupé avant votre accord.</p>';
+      t='<h2>Vos vêtements sont à l’atelier</h2><p>La confection commence, selon le modèle que vous avez choisi.</p>';
     }else if(s.etape==='proposition'&&s.proposition){
-      t='<h2 id="proposition">Notre proposition</h2><p class="sv-gris">Envoyée le '+e(date(s.proposition.date))+'</p>'+(s.proposition.texte?'<div class="sv-citation">'+e(s.proposition.texte)+'</div>':'')+photos(s.proposition.photos)+
-        '<p>Si cela vous convient, nous commençons la confection. Sinon, dites-nous ce que vous souhaitez changer&nbsp;: rien n’est coupé avant votre accord.</p>'+
-        '<div class="sv-actions"><button class="btn" type="button" data-a="valider">Je valide, vous pouvez commencer</button><button class="btn sec" type="button" data-a="ouvrir-modifier">Je souhaite changer quelque chose</button></div>'+
+      t='<h2 id="proposition">Votre validation</h2><p class="sv-gris">Demandée le '+e(date(s.proposition.date))+'</p>'+(s.proposition.texte?'<div class="sv-citation">'+e(s.proposition.texte)+'</div>':'')+photos(s.proposition.photos)+
+        '<p>Si cela vous convient, nous continuons. Sinon, dites-nous ce que vous souhaitez changer.</p>'+
+        '<div class="sv-actions"><button class="btn" type="button" data-a="valider">Je valide</button><button class="btn sec" type="button" data-a="ouvrir-modifier">Je souhaite changer quelque chose</button></div>'+
         '<div data-zone="modifier" hidden style="display:grid;gap:.7rem"><label for="sv-message">Ce que vous souhaitez changer</label><textarea id="sv-message" maxlength="2000" placeholder="Par exemple : garder plutôt la poche de la chemise, utiliser le pull vert pour les oreilles…"></textarea><div class="sv-actions"><button class="btn" type="button" data-a="modifier">Envoyer ma demande</button></div></div>';
+    }else if(s.etape==='confection'&&s.termine){
+      t='<h2>Votre '+e(s.objetNom.toLowerCase())+' est terminé</h2><p>'+(s.retour&&s.retour.colis?'Nous le préparons avec les tissus restants et une carte signée&nbsp;: il part dans les prochains jours, vous recevez le numéro de suivi dès le dépôt.':'Il part dès que vous nous avez indiqué où le recevoir, juste en dessous.')+'</p>';
     }else if(s.etape==='confection'){
-      t='<h2>Nous cousons à la main</h2><p>Votre '+e(s.objetNom.toLowerCase())+' est entre les mains de l’atelier'+(s.delai?'&nbsp;: comptez '+e(s.delai)+'.':'.')+'</p><p class="sv-gris">Nous vous envoyons des photos en cours de route, puis le numéro de suivi dès l’expédition.</p>';
+      t='<h2>Nous cousons à la main</h2><p>Votre '+e(s.objetNom.toLowerCase())+' est entre les mains de l’atelier'+(s.delai?'&nbsp;: comptez '+e(s.delai)+'.':'.')+'</p><p class="sv-gris">Il part dès qu’il est terminé&nbsp;: vous recevez une photo, puis le numéro de suivi.</p>';
     }else if(s.etape==='expediee'){
-      var x=s.expedition||{};
-      t='<h2>En route vers vous</h2><p>Expédié le '+e(date(x.date||s.depuis))+(x.numero?', numéro de suivi <b>'+e(x.numero)+'</b>':'')+'. Il voyage avec les tissus restants et une carte signée.</p>'+
+      var x=s.expedition||{},rc=s.retour&&s.retour.colis;
+      t='<h2>En route vers vous</h2><p>Déposé le '+e(date(x.date||s.depuis))+(x.numero?', numéro de suivi <b>'+e(x.numero)+'</b>':'')+'. Il voyage avec les tissus restants et une carte signée'+(rc&&rc.vers?', jusqu’à <b>'+e(rc.vers)+'</b>':'')+'.</p>'+
+        (rc&&rc.statut==='REACHED_DELIVERY_PICKUP_POINT'?'<p class="sv-info"><b>Il vous attend au point relais.</b> Munissez-vous d’une pièce d’identité.</p>':rc&&rc.etat?'<p class="sv-info">'+e(rc.etat)+'</p>':'')+
         '<div class="sv-actions">'+(x.lien?'<a class="btn" href="'+e(x.lien)+'" target="_blank" rel="noopener">Suivre le colis</a>':'')+'<button class="btn sec" type="button" data-a="recu">Je l’ai bien reçu</button></div>';
     }else if(s.etape==='livree'){
       t='<h2>Votre souvenir est arrivé</h2><p>Merci de nous avoir confié ses vêtements. Nous espérons qu’il vous accompagnera longtemps.</p>'+(s.avis?'<p class="sv-gris">Si vous le souhaitez, votre avis aidera d’autres familles à franchir le pas.</p><div class="sv-actions"><a class="btn sec" href="'+e(s.avis)+'">Donner mon avis</a></div>':'');
@@ -70,6 +74,56 @@
       t='<h2>Commande annulée</h2><p>'+(s.remboursement?'Le remboursement intégral de '+eur(s.remboursement.montant)+' a été lancé le '+e(date(s.remboursement.date))+'. Il apparaît sous 5 à 10 jours selon votre banque.':'Nous procédons au remboursement intégral.')+'</p><p class="sv-gris">Si nous avions reçu ses vêtements, ils vous sont renvoyés à nos frais.</p>';
     }
     return '<div class="sv-carte or"><p class="sv-sur">Maintenant</p>'+t+a+'</div>';
+  }
+
+  /* Où recevoir le souvenir : point relais (choisi dans la liste proche de chez soi) ou adresse de livraison. */
+  var ouvrirRetour=false;
+  function carteRetour(s){
+    var r=s.retour;if(!r||r.colis||!r.modifiable)return '';
+    var relais=r.mode!=='domicile',dest=r.destination,v=r.saisie||{};
+    var resume=dest?(relais&&dest.point?'<b>'+e(dest.point.nom)+'</b><br>'+e(dest.point.adresse):'<b>'+e((dest.adresse||{}).prenom+' '+(dest.adresse||{}).nom)+'</b><br>'+e((dest.adresse||{}).rue+((dest.adresse||{}).complement?', '+dest.adresse.complement:'')+', '+(dest.adresse||{}).cp+' '+(dest.adresse||{}).ville)):'';
+    var titre=relais?'Où retirer votre souvenir':'Où livrer votre souvenir';
+    var h='<div class="sv-carte'+(r.attendu||!dest?' or':'')+'" id="retour"><p class="sv-sur">Livraison</p><h2>'+titre+'</h2>';
+    if(dest&&!ouvrirRetour){
+      return h+'<p class="sv-citation" style="white-space:normal">'+resume+'</p><p class="sv-gris">'+(relais?'Point relais Mondial Relay. ':'')+'Vous pouvez le modifier jusqu’à son départ.</p><div class="sv-actions"><button class="btn sec" type="button" data-a="ouvrir-retour">Modifier</button></div></div>';
+    }
+    var champ=function(n,l,val,o){return '<label class="sv-champ"><span>'+l+'</span><input name="'+n+'" value="'+e(val||'')+'" '+(o||'')+'></label>';};
+    return h+(r.attendu?'<p><b>Votre souvenir est prêt&nbsp;!</b> Il part dès que c’est indiqué.</p>':'<p>'+(relais?'Choisissez le point relais Mondial Relay où vous le retirerez, près de chez vous. Le retour est inclus.':'Indiquez l’adresse où nous le livrons.')+' Vous pouvez le faire dès maintenant&nbsp;: il partira seul une fois terminé.</p>')+
+      '<form class="sv-form" data-form="retour" novalidate>'+
+      '<div class="sv-ligne">'+champ('prenom','Prénom',v.prenom,'autocomplete="given-name" required')+champ('nom','Nom',v.nom,'autocomplete="family-name" required')+'</div>'+
+      champ('telephone','Téléphone portable',v.telephone,'type="tel" autocomplete="tel" required inputmode="tel"')+
+      champ('rue','Adresse',v.rue,'autocomplete="address-line1" required')+
+      champ('complement','Complément (facultatif)',v.complement,'autocomplete="address-line2"')+
+      '<div class="sv-ligne">'+champ('cp','Code postal',v.cp,'autocomplete="postal-code" inputmode="numeric" maxlength="5" required')+champ('ville','Ville',v.ville,'autocomplete="address-level2" required')+'</div>'+
+      (relais?'<div class="sv-actions"><button class="btn sec" type="button" data-a="chercher-points">Voir les points relais proches</button></div><div data-zone="points"></div>':'')+
+      '<p class="sv-gris">'+(relais?'Votre téléphone sert au transporteur pour vous prévenir de l’arrivée.':'Votre téléphone sert au transporteur pour la livraison.')+'</p>'+
+      '<p class="sv-erreur" data-zone="erreur-retour" hidden></p>'+
+      '<div class="sv-actions"><button class="btn" type="submit">'+(relais?'Choisir ce point relais':'Enregistrer mon adresse')+'</button>'+(dest?'<button class="btn sec" type="button" data-a="fermer-retour">Annuler</button>':'')+'</div></form></div>';
+  }
+  function valeurs(f){var o={c:c};[].forEach.call(f.querySelectorAll('input'),function(i){if(i.type==='radio'){if(i.checked)o[i.name]=i.value;}else o[i.name]=i.value.trim();});return o;}
+  function chercherPoints(f){
+    var o=valeurs(f),zone=f.querySelector('[data-zone=points]'),err=f.querySelector('[data-zone=erreur-retour]');
+    if(!/^\d{5}$/.test(o.cp||'')){err.hidden=false;err.textContent='Indiquez votre code postal (5 chiffres) pour voir les points relais.';f.querySelector('[name=cp]').focus();return;}
+    err.hidden=true;zone.innerHTML='<p class="sv-gris">Recherche des points relais…</p>';
+    fetch(API+'/suivi/points?c='+encodeURIComponent(c)+'&cp='+encodeURIComponent(o.cp)+'&ville='+encodeURIComponent(o.ville||'')+'&rue='+encodeURIComponent(o.rue||''))
+      .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.erreur||'');return j;});})
+      .then(function(j){
+        if(!j.points.length){zone.innerHTML='<p class="sv-erreur">Aucun point relais trouvé près de ce code postal. Vérifiez-le, ou écrivez-nous à '+CONTACT+'.</p>';return;}
+        zone.innerHTML='<fieldset class="sv-poids sv-points"><legend>Points relais près de chez vous</legend>'+j.points.map(function(p,i){return '<label><input type="radio" name="point" value="'+e(p.code)+'"'+(i===0?' checked':'')+'> <span><b>'+e(p.nom)+'</b><br><span class="sv-gris">'+e(p.adresse)+(p.distance!=null?' · '+(p.distance<1000?Math.round(p.distance)+' m':(p.distance/1000).toFixed(1).replace('.',',')+' km'):'')+'</span></span></label>';}).join('')+'</fieldset>';
+      })
+      .catch(function(er){zone.innerHTML='<p class="sv-erreur">'+e(er.message||'La recherche n’a pas abouti. Réessayez dans un instant.')+'</p>';});
+  }
+  function envoyerRetour(f,s){
+    var b=f.querySelector('button[type=submit]'),err=f.querySelector('[data-zone=erreur-retour]'),o=valeurs(f);
+    var manque=['prenom','nom','telephone','rue','cp','ville'].filter(function(k){return !o[k];});
+    if(manque.length){err.hidden=false;err.textContent='Merci de remplir tous les champs (sauf le complément).';f.querySelector('[name='+manque[0]+']').focus();return;}
+    if(!/^\d{5}$/.test(o.cp)){err.hidden=false;err.textContent='Le code postal doit compter 5 chiffres.';f.querySelector('[name=cp]').focus();return;}
+    if(s.retour.mode!=='domicile'&&!o.point){err.hidden=false;err.textContent='Touchez « Voir les points relais proches », puis choisissez-en un.';return;}
+    err.hidden=true;b.disabled=true;var t=b.textContent;b.textContent='Un instant…';
+    fetch(API+'/suivi/destination',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)})
+      .then(function(r){return r.json().then(function(j){if(!r.ok&&!j.suivi)throw new Error(j.erreur||'');return j;});})
+      .then(function(j){ouvrirRetour=false;afficher(j.suivi,j.ok?j.message:j.erreur);var q=d.getElementById('retour');if(q)q.scrollIntoView({behavior:'smooth',block:'start'});})
+      .catch(function(er){b.disabled=false;b.textContent=t;err.hidden=false;err.textContent=er.message||'L’enregistrement n’a pas abouti. Réessayez dans un instant.';});
   }
 
   /* Étiquette d'envoi prépayée (Mondial Relay) : formulaire, préparation, téléchargement, trajet du colis. */
@@ -121,7 +175,7 @@
     clearTimeout(minuteur);
     // Étiquette en préparation : la page redemande toutes les 4 secondes, pendant 2 minutes au plus.
     if(s.etiquette&&s.etiquette.statut==='attente'&&attente<30){attente++;minuteur=setTimeout(function(){fetch(API+'/suivi?c='+encodeURIComponent(c)).then(function(r){return r.json();}).then(function(j){if(j&&j.numero)afficher(j);}).catch(function(){});},4000);}
-    var idx=s.etapes.map(function(x){return x.cle;}).indexOf(s.etape);
+    var idx=s.etapes.map(function(x){return x.cle;}).indexOf(s.etapeFrise||s.etape);
     var h=d.querySelector('.heros-texte h1');
     if(h&&s.prenom)h.innerHTML=e(s.prenom)+', votre souvenir <em>pas à pas.</em>';
     var frise=s.etape==='annulee'?'':'<ol class="sv-frise" aria-label="Étapes de la commande">'+s.etapes.map(function(x,i){
@@ -133,7 +187,7 @@
 
     z.innerHTML=(message?'<p class="sv-info" role="status">'+e(message)+'</p>':'')+
       '<div class="sv-carte"><p class="sv-sur">Commande '+e(s.numero)+'</p><h2>'+e(s.objetNom)+(s.quantite>1?' × '+s.quantite:'')+'</h2><p class="sv-gris">Commandée le '+e(date(s.date))+' · retour '+(s.livraison==='domicile'?'à domicile':'en point relais')+'</p>'+frise+'</div>'+
-      maintenant(s)+
+      maintenant(s)+carteRetour(s)+
       (journal?'<div class="sv-carte"><p class="sv-sur">Les nouvelles de l’atelier</p><ul class="sv-journal">'+journal+'</ul></div>':'')+
       '<details class="sv-carte"><summary style="cursor:pointer"><b>Le détail de votre commande</b></summary><div class="sv-lignes" style="margin-top:.8rem">'+lignes+(s.livraison!=='domicile'?'<div><span>Retour en point relais</span><span>inclus</span></div>':'')+'<div><b>Total payé TTC</b><b>'+eur(s.total)+'</b></div>'+choix+'</div></details>'+
       (s.peutAnnuler?'<div class="sv-carte"><p class="sv-gris">Tant que la confection n’a pas commencé, vous pouvez annuler&nbsp;: vous êtes remboursé intégralement (<a href="cgv">CGV</a>, article&nbsp;7). <button class="sv-lien" type="button" data-a="ouvrir-annuler">Annuler ma commande</button></p>'+
@@ -141,9 +195,13 @@
       '<p class="note">Une question&nbsp;? Écrivez-nous à '+CONTACT+' en indiquant votre numéro '+e(s.numero)+', ou <a href="contact#formulaire">demandez à être rappelé</a>. Gardez cette page&nbsp;: son lien vous est personnel.</p>';
 
     var fe=z.querySelector('form[data-form=etiquette]');if(fe)fe.addEventListener('submit',function(ev){ev.preventDefault();envoyerEtiquette(fe,s);});
+    var fr=z.querySelector('form[data-form=retour]');if(fr)fr.addEventListener('submit',function(ev){ev.preventDefault();envoyerRetour(fr,s);});
     [].forEach.call(z.querySelectorAll('[data-a]'),function(b){b.addEventListener('click',function(){
       var a=b.getAttribute('data-a'),zone=function(n){return z.querySelector('[data-zone='+n+']');};
-      if(a==='ouvrir-modifier'){zone('modifier').hidden=false;z.querySelector('#sv-message').focus();}
+      if(a==='ouvrir-retour'){ouvrirRetour=true;afficher(s);var q=d.getElementById('retour');if(q)q.scrollIntoView({behavior:'smooth',block:'start'});}
+      else if(a==='fermer-retour'){ouvrirRetour=false;afficher(s);}
+      else if(a==='chercher-points'){chercherPoints(b.closest('form'));}
+      else if(a==='ouvrir-modifier'){zone('modifier').hidden=false;z.querySelector('#sv-message').focus();}
       else if(a==='ouvrir-annuler'){zone('annuler').hidden=false;}
       else if(a==='fermer-annuler'){zone('annuler').hidden=true;}
       else if(a==='modifier'){var m=z.querySelector('#sv-message').value.trim();if(m.length<3){z.querySelector('#sv-message').focus();return;}action('modifier',m,b);}
@@ -151,6 +209,7 @@
       else action(a,'',b);
     });});
     if(location.hash==='#etiquette'&&!message){var q=d.getElementById('etiquette');if(q)setTimeout(function(){q.scrollIntoView({behavior:'smooth'});},300);}
+    if(location.hash==='#retour'&&!message){var rr=d.getElementById('retour');if(rr)setTimeout(function(){rr.scrollIntoView({behavior:'smooth'});},300);}
     if(location.hash==='#proposition'&&s.proposition){var p=d.getElementById('proposition');if(p)setTimeout(function(){p.scrollIntoView({behavior:'smooth'});},300);}
   }
 

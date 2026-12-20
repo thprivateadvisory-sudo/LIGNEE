@@ -7,6 +7,7 @@
 #   BOXTAL_ACCESS_KEY, BOXTAL_SECRET_KEY        clés d'une application API v3 Boxtal
 #   RECEPTION_PRENOM, RECEPTION_NOM             personne qui retire les colis au point de réception
 #   RECEPTION_TELEPHONE                         son portable (code de retrait Mondial Relay)
+#   Le compte Boxtal doit être en paiement différé par prélèvement (exigé pour l API v3).
 name: Serveur de paiement
 
 on:

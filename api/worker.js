@@ -75,7 +75,7 @@ function reponse(corps, statut, origine, cache) {
 }
 const origineAdmise = o => !o || ORIGINES.includes(o) || /^http:\/\/localhost(:\d+)?$/.test(o);
 function pageHtml(html, statut = 200) {
-  return new Response(html, { status: statut, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' } });
+  return new Response(html, { status: statut, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY' } });
 }
 
 /* ---------- Avis clients ---------- */
@@ -323,7 +323,7 @@ export async function confirmer(env, id) {
   }
   if (!env.RESEND_API_KEY) return 'RESEND_API_KEY absente';
   const c = commande(s);
-  c.etiquette = etiquetteConfiguree(env);
+  c.etiquette = etiquetteConfiguree(env) && ['doudou', 'coussin', 'cadre'].includes(c.objet);
   if (!c.email) return 'sans e-mail';
   // Sans facture (retard ou erreur Stripe), l'e-mail part quand même.
   c.facture = await facture(env, s).catch(e => { console.error('facture', s.id, e.message); return {}; });

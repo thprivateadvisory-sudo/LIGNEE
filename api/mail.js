@@ -78,10 +78,16 @@ export function etapes(c) {
     ? [['Vous nous envoyez ses vêtements', 'Quand vous êtes prêt, à l’adresse ci-dessous, en envoi suivi. Répondez à cet e-mail avec le numéro de suivi : nous vous envoyons une photo dès leur arrivée.']]
     : [['Nous vous écrivons', 'Sous 24 h ouvrées : l’adresse pour nous confier ses vêtements.'],
        ['Vous nous confiez ses vêtements', 'Par envoi suivi (Colissimo ou point relais). Nous vous envoyons une photo dès leur arrivée.']];
+  const vetements = ['doudou', 'coussin', 'cadre'].includes(c.objet);
+  if (!vetements) return [['Nous vous écrivons', 'Sous 24 h ouvrées, pour préparer ensemble ce qui sera gravé.'],
+    ['Vous validez', 'Nous vous envoyons l’épreuve avant de graver : rien n’est gravé sans votre accord.'],
+    ['Vous le recevez', 'En envoi suivi, soigneusement emballé.']];
   return [...debut,
-    ['Nous validons ensemble', 'Nous vous envoyons notre proposition, avec photos : rien n’est coupé avant votre accord, donné en un clic.'],
+    ['Photo à l’arrivée, et nous commençons', 'Dès que ses vêtements sont à l’atelier, nous vous envoyons une photo, et la confection commence selon le modèle que vous avez choisi.'],
     ['Nous cousons à la main', couture],
-    ['Vous le recevez', 'Avec les tissus restants et une carte signée.']];
+    ['Il part chez vous', c.relais
+      ? 'Dans le point relais Mondial Relay de votre choix, à indiquer sur votre page de suivi. Avec les tissus restants et une carte signée.'
+      : 'À l’adresse indiquée sur votre page de suivi. Avec les tissus restants et une carte signée.']];
 }
 export const EMBALLAGE = 'Pliez les vêtements dans un sac propre et fermé, puis dans un carton ou une enveloppe matelassée. Glissez une feuille avec votre nom, votre téléphone et votre numéro de commande.';
 
@@ -200,7 +206,7 @@ export function html(c) {
                 </tr>${blocFacture}
               </table>${c.session ? `
               <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 0;"><tr><td style="background:${NUIT};border-radius:999px;"><a href="${lienSuivi(c.session)}" style="display:inline-block;padding:13px 26px;font-family:${SANS};font-size:15px;font-weight:600;color:${IVOIRE};text-decoration:none;border-radius:999px;">Suivre ma commande</a></td></tr></table>
-              <p style="margin:10px 0 0;font-family:${SANS};font-size:13px;line-height:20px;color:${ARDOISE};">Chaque étape, les photos de l’atelier et votre accord avant la coupe&nbsp;: tout est sur cette page, gardez ce lien.</p>` : ''}${blocChoix}
+              <p style="margin:10px 0 0;font-family:${SANS};font-size:13px;line-height:20px;color:${ARDOISE};">Chaque étape, les photos de l’atelier et le suivi du colis&nbsp;: tout est sur cette page, gardez ce lien.</p>` : ''}${blocChoix}
 
               <h2 style="margin:36px 0 18px;font-family:${SERIF};font-size:24px;line-height:30px;font-weight:500;color:${NUIT};">La suite</h2>
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${etapesHtml}
