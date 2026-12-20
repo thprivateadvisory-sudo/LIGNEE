@@ -22,12 +22,12 @@ export const TROUVER_POINT = 'https://www.mondialrelay.fr/trouver-le-point-relai
    automatiquement près de l'adresse (nom contenant « Lidl » ou rue « Hélène Boucher »), puis gardé 30 jours. */
 export const RECEPTION_POINT = {
   nom: 'Lidl · consigne Mondial Relay', rue: '2 Rue Hélène Boucher', cp: '54300', ville: 'Moncel-lès-Lunéville',
-  code: '', reconnaitre: /lidl|h[ée]l[èe]ne\s+boucher/i
+  code: '19543', reconnaitre: /lidl|h[ée]l[èe]ne\s+boucher/i // code : LOCKER LIDL MONCEL LES LUNEVILL, trouvé par Boxtal le 20/12/2026
 };
 const EMAIL_RECEPTION = 'contact@maison-lignee.fr';
 
 /* Catégorie de contenu Boxtal : vide, elle est cherchée dans la liste Boxtal (« vêtements », « textile »). */
-const CATEGORIE_CONTENU = '';
+const CATEGORIE_CONTENU = 'content:v1:40110'; // Vêtements, confirmé par Boxtal le 20/12/2026
 
 /* Poids proposé au client, et dimensions du carton correspondant (cm). */
 export const POIDS = {
