@@ -157,3 +157,16 @@ Seuls les clients dont la commande est payée peuvent laisser un avis. Les avis 
 - Fichiers : `api/avis.js` (serveur, e-mails, page de gestion), routes dans `api/worker.js`, `js/avis.js` (affichage et formulaire), `avis.html`.
 - Stockage : Cloudflare KV `lignee-avis` (liaison `AVIS` dans `api/wrangler.toml`). Les e-mails partent par Resend (même clé que la confirmation de commande).
 - Aucun avis ne doit être rédigé par Lignée ou par un proche, ni acheté ou récompensé : c'est une pratique commerciale trompeuse.
+
+## Parcours client du doudou, sans geste manuel (décembre 2026)
+
+1. **Le client choisit sur `doudou.html`** : un des 6 modèles du carnet (L'Ours, Le Lapin, Le Chat, Le Doudou plat, Le Cœur, Votre idée), la taille, la quantité, et s'il le souhaite la personnalisation (prénom ou date brodés, vêtement pour le corps, pour les détails, ce qu'il veut garder). Tout est facultatif sauf le modèle, et modifiable jusqu'à la première coupe. Lien direct vers un modèle : `doudou?modele=lapin#commande` (`ours`, `lapin`, `chat`, `plat`, `coeur`, `idee`). Le carnet PDF reste téléchargeable : `ressources/Lignee-choisir-son-doudou.pdf`. Dessins : `images/souvenirs/modeles/`.
+2. **Il paie** : le modèle figure dans le libellé Stripe et sur la facture ; la personnalisation est enregistrée dans la commande Stripe (métadonnées `perso_…`), y compris si elle est tapée juste avant de payer (`POST /session/perso`).
+3. **Il reçoit aussitôt, sans rien faire de votre côté**, l'e-mail « Merci pour votre commande » avec : le récapitulatif, **sa facture Stripe en PDF jointe** + bouton « Voir ma facture en ligne », le bloc « Votre choix », et la suite en 5 étapes (nous vous écrivons, vous nous confiez ses vêtements, nous validons ensemble, nous cousons, vous le recevez).
+4. **Lignée reçoit** l'avis de commande Web3Forms avec le modèle et la personnalisation. Tout est aussi dans Stripe (paiement → métadonnées).
+
+Délai de confection du doudou : **une semaine** après réception des vêtements (`DELAIS` dans `api/mail.js`, et texte de `doudou.html`).
+
+Seul geste restant : l'e-mail sous 24 h avec l'adresse d'envoi des vêtements. **Pour le supprimer**, remplir `ADRESSE_ENVOI` dans `api/mail.js` (une ligne par élément, ex. `['Lignée · Atelier', '12 rue …', '75000 Paris']`) : l'adresse, les consignes d'emballage et le numéro de commande sont alors donnés dès la confirmation, et l'étape « Nous vous écrivons » disparaît.
+
+**À régler dans Stripe** : la facture affiche le nom public et l'adresse du compte Stripe (actuellement ceux d'une autre activité). Stripe → Paramètres → Informations publiques sur l'entreprise / Factures : mettre « Lignée » ; idéalement un compte Stripe dédié à Lignée une fois la société créée, avec SIREN et mention TVA.

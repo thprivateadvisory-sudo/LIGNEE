@@ -41,6 +41,16 @@
       });
       return {choix:o,plus:plus};
     }
+    // Personnalisation (doudou) : champs data-perso, envoyés au serveur au moment de payer.
+    function perso(){
+      var o={};
+      [].forEach.call(form.querySelectorAll('[data-perso]'),function(x){
+        if(x.closest('[hidden]'))return;
+        var v=(x.value||'').trim();if(v)o[x.getAttribute('data-perso')]=v.slice(0,450);
+      });
+      return o;
+    }
+    function idee(){var z=form.querySelector('.perso-idee');if(z)z.hidden=val('modele')!=='idee';}
     function calcul(){
       var g=options().plus,dom=val('livraison')==='domicile';
       var a=p1+g,b=ps+g,t=a+(q-1)*b+(dom?5:0);
@@ -74,7 +84,7 @@
       detruire();
       d.getElementById('carte').innerHTML='<p class="chargement">Chargement du paiement sécurisé…</p>';
       d.getElementById('express').innerHTML='';
-      var corps={p:produit,q:q,options:options().choix,livraison:val('livraison')||'relais',numero:num};
+      var corps={p:produit,q:q,options:options().choix,livraison:val('livraison')||'relais',numero:num,perso:perso()};
       Promise.all([chargerStripe(),fetch(API+'/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(corps)})
         .then(function(r){return r.json().then(function(j){if(!r.ok||!j.clientSecret)throw new Error(j.erreur||'serveur');return j.clientSecret;});})])
       .then(function(r){
@@ -93,12 +103,12 @@
           form.querySelector('.ou').hidden=!ok;d.getElementById('express').hidden=!ok;
         });
         ex.on('confirm',function(ev){
-          memoriser('');
+          memoriser('');sauverPerso();
           checkout.loadActions().then(function(a){if(a.type!=='success')throw a.error||new Error();return a.actions.confirm({expressCheckoutConfirmEvent:ev});})
             .then(resultat,function(e){resultat({type:'error',error:e||{}});});
         });
         var pe=checkout.createPaymentElement({layout:'tabs'});pe.mount('#carte');
-        sess={checkout:checkout,ex:ex,pe:pe,numero:num};
+        sess={checkout:checkout,ex:ex,pe:pe,numero:num,id:String(r[1]).split('_secret_')[0]};envoye=JSON.stringify(corps.perso);
       })
       .catch(function(){
         if(mon!==jeton)return;
@@ -109,8 +119,21 @@
         payer.textContent='Recevoir mon lien de paiement';
       });
     }
-    function changement(){afficher();info('');clearTimeout(minuteur);minuteur=setTimeout(preparer,450);}
+    function changement(){idee();afficher();info('');clearTimeout(minuteur);minuteur=setTimeout(preparer,450);}
     [].forEach.call(form.querySelectorAll('input[type=radio]'),function(x){x.addEventListener('change',changement);});
+    // Personnalisation enregistrée sur la commande pendant la saisie, et une dernière fois au paiement.
+    var envoye='',tPerso=null;
+    function sauverPerso(){
+      if(!sess||!sess.id)return Promise.resolve();
+      var o=perso(),txt=JSON.stringify(o);if(txt===envoye)return Promise.resolve();
+      return fetch(API+'/session/perso',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:sess.id,perso:o}),keepalive:true})
+        .then(function(r){if(r.ok)envoye=txt;}).catch(function(){});
+    }
+    function avant(){return Promise.race([sauverPerso(),new Promise(function(ok){setTimeout(ok,3000);})]);}
+    [].forEach.call(form.querySelectorAll('[data-perso]'),function(x){x.addEventListener('input',function(){clearTimeout(tPerso);tPerso=setTimeout(sauverPerso,800);});});
+    // Modèle présélectionné par l'adresse : doudou?modele=lapin#commande
+    var pre=new URLSearchParams(location.search).get('modele'),r=pre&&form.querySelector('input[name=modele][value="'+pre.replace(/[^a-z]/g,'')+'"]');
+    if(r)r.checked=true;idee();
     moins.addEventListener('click',function(){if(q>1){q--;changement();}});
     plus.addEventListener('click',function(){if(q<20){q++;changement();}});
 
@@ -121,7 +144,7 @@
       var c=calcul();
       if(horsLigne){
         payer.disabled=true;
-        aviser({subject:'Lignée · Commande '+unite+' à finaliser · '+eur(c.total),objet:produit,quantite:q,options:JSON.stringify(options().choix),livraison:val('livraison'),total:eur(c.total),email:email})
+        aviser({subject:'Lignée · Commande '+unite+' à finaliser · '+eur(c.total),objet:produit,quantite:q,options:JSON.stringify(options().choix),personnalisation:JSON.stringify(perso()),livraison:val('livraison'),total:eur(c.total),email:email})
           .then(function(j){if(!j.success)throw new Error();info('Merci. Nous vous envoyons votre lien de paiement dans l’heure (jours ouvrés).');})
           .catch(function(){payer.disabled=false;info("L'envoi n'a pas abouti. Écrivez-nous à contact@maison-lignee.fr.",true);});
         return;
@@ -129,7 +152,7 @@
       if(!sess){info('Le paiement se prépare, un instant…');return;}
       payer.disabled=true;payer.classList.add('en-cours');info('Paiement en cours…');
       memoriser(email);
-      sess.checkout.loadActions().then(function(a){if(a.type!=='success')throw a.error||new Error();return a.actions.confirm({email:email});})
+      avant().then(function(){return sess.checkout.loadActions();}).then(function(a){if(a.type!=='success')throw a.error||new Error();return a.actions.confirm({email:email});})
         .then(resultat,function(er){resultat({type:'error',error:er||{}});});
     });
 
@@ -165,7 +188,7 @@
         if(j.nom)d.querySelector('.m-prenom').textContent=', '+String(j.nom).split(' ')[0];
         // Avis de commande à Lignée, une seule fois par paiement.
         var cle='lignee-avis-'+sid,deja=false;try{deja=!!localStorage.getItem(cle);localStorage.setItem(cle,'1');}catch(e){}
-        if(!deja)aviser({subject:'Lignée · Commande payée '+(j.numero||'')+' · '+(j.total/100)+' €',numero:j.numero||'',objet:j.objet||'',quantite:j.quantite||'',options:j.options||'',livraison:j.livraison||'',total:(j.total/100)+' €',nom:j.nom||'',email:j.email||''}).catch(function(){});
+        if(!deja)aviser({subject:'Lignée · Commande payée '+(j.numero||'')+' · '+(j.total/100)+' €',numero:j.numero||'',objet:j.objet||'',quantite:j.quantite||'',options:j.options||'',livraison:j.livraison||'',personnalisation:j.perso?Object.keys(j.perso).map(function(k){return k+' : '+j.perso[k];}).join(' | '):'',total:(j.total/100)+' €',nom:j.nom||'',email:j.email||''}).catch(function(){});
       }else{etat('echec');var h=d.querySelector('h1');if(h)h.innerHTML='Votre commande <em>n’est pas encore payée.</em>';}
     }).catch(function(){etat('verif');});
   }
