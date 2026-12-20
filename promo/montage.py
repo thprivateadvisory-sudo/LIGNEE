@@ -206,6 +206,15 @@ VIDEOS = {
         scene_photo("v4d", "cadre.webp", 3.2, [P("Et un cadre", gap=0), P("pour sa photo.")]),
         end("v4e", "Garder un peu de lui à la maison."),
     ],
+    # 5. Chaque souvenir est unique
+    "5-chaque-souvenir-est-unique": lambda: [
+        scene_video("v5a", "couture-gros-plan.mp4", 3.2, [I("Chaque souvenir", 108, gap=0), I("est unique.", 108)], start=1),
+        scene_video("v5b", "photos-mains.mp4", 3.4, [T("Ses couleurs.", 96, gap=0), T("Ses motifs.", 96, gap=0), T("Son usure.", 96)]),
+        scene_video("v5c", "couture-machine.mp4", 3.4, [T("Une couturière.", 96, gap=0), T("Une pièce à la fois.", 96)], start=2),
+        scene_photo("v5d", "doudou.webp", 3.4, [P("Aucun autre doudou", gap=0), P("ne lui ressemble.")]),
+        scene_photo("v5e", "coussin.webp", 3.6, [P("Vous validez le projet", 76, gap=0), P("avant la première coupe.", 76), PS("PHOTOS PENDANT LA CONFECTION")]),
+        end("v5f", "Il n'en existera qu'un."),
+    ],
 }
 
 if __name__ == "__main__":
