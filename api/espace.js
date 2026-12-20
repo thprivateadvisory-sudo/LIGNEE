@@ -10,6 +10,20 @@ function memeJeton(a, b) {
   return d === 0;
 }
 
+// Le compte Stripe sert à plusieurs sites du groupe : on reconnaît celui d'où vient chaque paiement
+// (métadonnée « site », numéro LS-, article Lignée, ou adresse de retour). Inconnu : chaîne vide, jamais Lignée par défaut.
+const ARTICLES_LIGNEE = ['doudou', 'coussin', 'plaque', 'bijou', 'cadre', 'boite', 'ours'];
+export function siteDe(s) {
+  const m = s.metadata || {};
+  if (m.site) return String(m.site);
+  const numero = String(s.client_reference_id || m.numero || '');
+  if (numero.startsWith('LS-') || ARTICLES_LIGNEE.includes(m.objet)) return 'maison-lignee.fr';
+  try {
+    const h = new URL(s.success_url || s.return_url || '').hostname.replace(/^www\./, '');
+    return h && h !== 'stripe.com' ? h : '';
+  } catch (e) { return ''; }
+}
+
 // Une vente par paiement réussi : montants en euros, remboursements déduits à part.
 export function vente(s) {
   const m = s.metadata || {};
@@ -21,7 +35,7 @@ export function vente(s) {
   return {
     id: s.id,
     created: s.created,
-    site: m.site || (String(numero).startsWith('LS-') ? 'maison-lignee.fr' : ''),
+    site: siteDe(s),
     numero,
     objet: m.objet || m.articles || '',
     libelle: (pi && pi.description) || [m.objet || m.articles, m.options].filter(Boolean).join(' · '),
@@ -46,7 +60,8 @@ export function panier(s) {
     id: s.id,
     created: s.created,
     expires: s.expires_at || null,
-    site: m.site || 'maison-lignee.fr',
+    site: siteDe(s),
+    ui: s.ui_mode || '',
     numero,
     statut: s.status === 'complete' ? 'paye' : s.status === 'expired' ? 'abandonne' : 'en_cours',
     paiement: s.payment_status,
