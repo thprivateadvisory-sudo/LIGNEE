@@ -968,12 +968,15 @@ async function routeAtelier(req, env, ctx, url, outils) {
   }
   if (url.pathname === '/atelier/boxtal' && req.method === 'POST') {
     if (!etiquette.configuree(env)) return redirection('/atelier?ok=' + encodeURIComponent('Étiquettes prépayées non configurées : il manque ' + etiquette.manque(env).join(', ') + '.'));
+    let etape = '';
     try {
+      etape = 'recherche du point de réception';
       const pt = await etiquette.pointReception(env, true);
+      etape = 'catégorie du contenu';
       const cat = await etiquette.categorie(env, true);
       return redirection('/atelier?ok=' + encodeURIComponent(`Boxtal répond. Point de réception : ${pt.nom}, ${pt.adresse} (code ${pt.code}). Catégorie du contenu : ${cat}.${env.BOXTAL_SANDBOX === '1' ? ' Environnement de TEST.' : ''}`));
     } catch (e) {
-      return redirection('/atelier?ok=' + encodeURIComponent('Échec du test Boxtal : ' + e.message));
+      return redirection('/atelier?ok=' + encodeURIComponent(`Échec du test Boxtal (${etape}) : ${e.message}`));
     }
   }
   if (url.pathname === '/atelier/commande' && req.method === 'GET') {

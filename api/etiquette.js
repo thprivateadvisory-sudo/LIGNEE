@@ -64,7 +64,9 @@ async function boxtal(env, methode, chemin, corps) {
   if (!r.ok) {
     const erreurs = Array.isArray(j.errors) ? j.errors : (j.error ? [j.error] : []);
     const codes = erreurs.map(e => e && (e.code || e.type)).filter(Boolean);
-    const texte = erreurs.map(e => e && (e.message || e.detail || e.code)).filter(Boolean).join(' ; ') || j.message || `HTTP ${r.status}`;
+    // Boxtal détaille les champs refusés dans errors[].parameters : { field, code, value }.
+    const champs = erreurs.flatMap(e => (e && Array.isArray(e.parameters) ? e.parameters : []).map(x => x && [x.field, x.code, x.value].filter(v => v !== undefined && v !== null && v !== '').join(' : ')).filter(Boolean));
+    const texte = [erreurs.map(e => e && (e.message || e.detail || e.code || e.type)).filter(Boolean).join(' ; ') || j.message || `HTTP ${r.status}`, champs.join(' ; ')].filter(Boolean).join(' — ');
     throw new ErreurBoxtal(r.status, 'Boxtal : ' + String(texte).slice(0, 300), codes);
   }
   return j.content !== undefined ? j.content : j;
@@ -75,7 +77,7 @@ async function boxtal(env, methode, chemin, corps) {
 export async function pointReception(env, forcer) {
   if (RECEPTION_POINT.code) return { code: RECEPTION_POINT.code, nom: RECEPTION_POINT.nom, adresse: `${RECEPTION_POINT.rue}, ${RECEPTION_POINT.cp} ${RECEPTION_POINT.ville}` };
   if (!forcer) { const g = await env.AVIS.get('boxtal:point', 'json'); if (g) return g; }
-  const q = new URLSearchParams({ shippingOfferCode: OFFRE, operationType: 'Arrival', postalCode: RECEPTION_POINT.cp, city: RECEPTION_POINT.ville, countryIsoCode: 'FR', street: RECEPTION_POINT.rue });
+  const q = new URLSearchParams({ shippingOfferCode: OFFRE, operationType: 'ARRIVAL', postalCode: RECEPTION_POINT.cp, city: RECEPTION_POINT.ville, countryIsoCode: 'FR', street: RECEPTION_POINT.rue });
   const liste = await boxtal(env, 'GET', '/v3.2/parcel-point-by-shipping-offer?' + q);
   const points = (Array.isArray(liste) ? liste : []).map(x => (x && x.parcelPoint) || x).filter(x => x && x.code);
   const p = points.find(x => RECEPTION_POINT.reconnaitre.test(`${x.name || ''} ${(x.location && x.location.street) || ''}`));
@@ -101,7 +103,7 @@ export function trouverCategorie(x) {
 export async function categorie(env, forcer) {
   if (CATEGORIE_CONTENU) return CATEGORIE_CONTENU;
   if (!forcer) { const g = await env.AVIS.get('boxtal:categorie'); if (g) return g; }
-  const id = trouverCategorie(await boxtal(env, 'GET', '/v3.1/content-category'));
+  const id = trouverCategorie(await boxtal(env, 'GET', '/v3.1/content-category?language=fr'));
   if (!id) throw new Error('Catégorie « vêtements » introuvable chez Boxtal : renseignez CATEGORIE_CONTENU dans api/etiquette.js.');
   await env.AVIS.put('boxtal:categorie', id, { expirationTtl: 30 * 86400 });
   return id;
