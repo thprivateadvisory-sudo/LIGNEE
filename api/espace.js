@@ -35,11 +35,40 @@ export function vente(s) {
   };
 }
 
+// Un passage en caisse, payé ou non : ce qui avait été choisi, et où la personne s'est arrêtée.
+export function panier(s) {
+  const m = s.metadata || {};
+  const cd = s.customer_details || {};
+  const numero = s.client_reference_id || m.numero || '';
+  const choix = {};
+  for (const k of ['objet', 'articles', 'offre', 'modele', 'forme', 'taille', 'coloris', 'options', 'quantite', 'livraison', 'date_souhaitee', 'perso_broderie', 'trace']) if (m[k]) choix[k] = String(m[k]).slice(0, 300);
+  return {
+    id: s.id,
+    created: s.created,
+    expires: s.expires_at || null,
+    site: m.site || 'maison-lignee.fr',
+    numero,
+    statut: s.status === 'complete' ? 'paye' : s.status === 'expired' ? 'abandonne' : 'en_cours',
+    paiement: s.payment_status,
+    client: cd.name || '',
+    email: cd.email || s.customer_email || m.compte || '',
+    telephone: cd.phone || '',
+    ville: (cd.address && cd.address.city) || '',
+    cp: (cd.address && cd.address.postal_code) || '',
+    pays: (cd.address && cd.address.country) || '',
+    offres: s.consent && s.consent.promotions === 'opt_in' ? 'oui' : s.consent && s.consent.promotions === 'opt_out' ? 'non' : '',
+    ttc: (s.amount_total || 0) / 100,
+    relance_de: s.recovered_from || '',
+    choix
+  };
+}
+
 export async function route(req, env, url, stripe) {
-  if (url.pathname !== '/espace/ventes' || req.method !== 'GET') return null;
+  if (!['/espace/ventes', '/espace/paniers'].includes(url.pathname) || req.method !== 'GET') return null;
   const jeton = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
   const json = (o, st = 200) => new Response(JSON.stringify(o), { status: st, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
   if (!memeJeton(jeton, env.ESPACE_TOKEN)) return json({ erreur: 'Accès refusé' }, 401);
+  if (url.pathname === '/espace/paniers') return json(await paniers(env, url, stripe));
   const depuis = Math.max(0, Number(url.searchParams.get('depuis')) || 0);
   const ventes = [];
   let apres = '';
@@ -52,4 +81,30 @@ export async function route(req, env, url, stripe) {
     apres = r.data[r.data.length - 1].id;
   }
   return json({ ventes });
+}
+
+// Tous les passages en caisse (payés, abandonnés, en cours) et les fiches clients Stripe.
+async function paniers(env, url, stripe) {
+  const depuis = Math.max(0, Number(url.searchParams.get('depuis')) || 0);
+  const liste = [];
+  let apres = '';
+  for (let page = 0; page < 25; page++) {
+    const r = await stripe(env, 'GET', `checkout/sessions?limit=100&created[gte]=${depuis}` + (apres ? '&starting_after=' + apres : ''));
+    for (const s of r.data) liste.push(panier(s));
+    if (!r.has_more || !r.data.length) break;
+    apres = r.data[r.data.length - 1].id;
+  }
+  const clients = [];
+  apres = '';
+  for (let page = 0; page < 10; page++) {
+    const r = await stripe(env, 'GET', 'customers?limit=100' + (apres ? '&starting_after=' + apres : ''));
+    for (const c of r.data) {
+      if (!c.email) continue;
+      const a = c.address || {};
+      clients.push({ id: c.id, created: c.created, email: c.email, nom: c.name || '', telephone: c.phone || '', adresse: [a.line1, a.line2].filter(Boolean).join(', '), cp: a.postal_code || '', ville: a.city || '', pays: a.country || '' });
+    }
+    if (!r.has_more || !r.data.length) break;
+    apres = r.data[r.data.length - 1].id;
+  }
+  return { paniers: liste, clients };
 }
