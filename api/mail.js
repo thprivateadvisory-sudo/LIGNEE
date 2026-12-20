@@ -44,6 +44,7 @@ export function commande(s) {
     montant: l.amount_total
   }));
   return {
+    session: s.id || '',
     numero: s.client_reference_id || m.numero || '',
     email: (s.customer_details && s.customer_details.email) || s.customer_email || '',
     prenom: prenom(s.customer_details && s.customer_details.name),
@@ -54,6 +55,10 @@ export function commande(s) {
     objet: m.objet || ''
   };
 }
+
+/* Page de suivi de la commande (suivi.html), lien personnel : l'identifiant de session Stripe sert de clé,
+   comme pour les avis. */
+export const lienSuivi = session => `${SITE}/suivi?c=${encodeURIComponent(session)}`;
 
 /* Délai de confection par objet, compté à partir de la réception des vêtements (CGV art. 5).
    Objet absent : délai donné par e-mail. */
@@ -67,12 +72,14 @@ export const ADRESSE_ENVOI = [];
 export function etapes(c) {
   const delai = DELAIS[c.objet];
   const couture = delai ? `Comptez ${delai} après l’arrivée de ses vêtements. Des photos vous sont envoyées pendant la confection.` : 'Des photos vous sont envoyées pendant la confection.';
-  const debut = ADRESSE_ENVOI.length
+  const debut = c.etiquette
+    ? [['Vous recevez votre étiquette prépayée', 'Quand vous êtes prêt, depuis votre page de suivi : l’envoi est offert. Déposez le colis dans n’importe quel point Mondial Relay. Nous vous envoyons une photo dès son arrivée.']]
+    : ADRESSE_ENVOI.length
     ? [['Vous nous envoyez ses vêtements', 'Quand vous êtes prêt, à l’adresse ci-dessous, en envoi suivi. Répondez à cet e-mail avec le numéro de suivi : nous vous envoyons une photo dès leur arrivée.']]
     : [['Nous vous écrivons', 'Sous 24 h ouvrées : l’adresse pour nous confier ses vêtements.'],
        ['Vous nous confiez ses vêtements', 'Par envoi suivi (Colissimo ou point relais). Nous vous envoyons une photo dès leur arrivée.']];
   return [...debut,
-    ['Nous validons ensemble', 'Le modèle et les tissus : nous vous disons ce qui sera utilisé avant toute coupe.'],
+    ['Nous validons ensemble', 'Nous vous envoyons notre proposition, avec photos : rien n’est coupé avant votre accord, donné en un clic.'],
     ['Nous cousons à la main', couture],
     ['Vous le recevez', 'Avec les tissus restants et une carte signée.']];
 }
@@ -94,6 +101,7 @@ export function texte(c) {
     `Total payé : ${euros(c.total)} TTC`,
     ...(c.facture && c.facture.numero ? [`Facture ${c.facture.numero} : en pièce jointe${c.facture.lien ? ', et en ligne : ' + c.facture.lien : ''}`] : []),
     '',
+    ...(c.session ? ['Suivre votre commande à tout moment : ' + lienSuivi(c.session), ''] : []),
     ...(c.choix && c.choix.length ? ['Votre choix :', ...c.choix.map(x => `${x[0]} : ${x[1]}`), 'Rien n’est figé : vous pouvez tout changer en répondant à cet e-mail.', ''] : []),
     'La suite :',
     ...etapes(c).map((e, i) => `${i + 1}. ${e[0]}. ${e[1]}`),
@@ -179,7 +187,7 @@ export function html(c) {
               <p style="margin:0 0 10px;font-family:${SANS};font-size:12px;letter-spacing:2px;text-transform:uppercase;color:${OR_TEXTE};">Commande confirmée</p>
               <h1 class="titre" style="margin:0 0 22px;font-family:${SERIF};font-size:36px;line-height:42px;font-weight:500;color:${NUIT};">Merci pour votre commande${c.prenom ? ', ' + echap(c.prenom) : ''}.</h1>
               <p style="margin:0 0 14px;font-family:${SANS};font-size:15px;line-height:24px;color:${ARDOISE};">Votre paiement est bien reçu. Nous savons ce que représentent les vêtements que vous allez nous confier&nbsp;: ils seront traités avec le plus grand soin, à la main, du premier au dernier point.</p>
-              <p style="margin:0 0 30px;font-family:${SANS};font-size:15px;line-height:24px;color:${ARDOISE};">${ADRESSE_ENVOI.length ? `Prochaine étape&nbsp;: <strong style="color:${NUIT};font-weight:600;">envoyez-nous ses vêtements quand vous êtes prêt</strong>, à l’adresse indiquée plus bas.` : `Vous n’avez rien à faire pour le moment&nbsp;: <strong style="color:${NUIT};font-weight:600;">nous vous écrivons sous 24&nbsp;h ouvrées</strong> pour la suite.`}</p>
+              <p style="margin:0 0 30px;font-family:${SANS};font-size:15px;line-height:24px;color:${ARDOISE};">${c.etiquette ? `Prochaine étape&nbsp;: <strong style="color:${NUIT};font-weight:600;">quand vous êtes prêt, créez votre étiquette d’envoi prépayée</strong> sur votre page de suivi. L’envoi des vêtements est offert.` : ADRESSE_ENVOI.length ? `Prochaine étape&nbsp;: <strong style="color:${NUIT};font-weight:600;">envoyez-nous ses vêtements quand vous êtes prêt</strong>, à l’adresse indiquée plus bas.` : `Vous n’avez rien à faire pour le moment&nbsp;: <strong style="color:${NUIT};font-weight:600;">nous vous écrivons sous 24&nbsp;h ouvrées</strong> pour la suite.`}</p>
 
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${IVOIRE};border:1px solid ${LIGNE};">
                 <tr>
@@ -190,7 +198,9 @@ export function html(c) {
                     </table>
                   </td>
                 </tr>${blocFacture}
-              </table>${blocChoix}
+              </table>${c.session ? `
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 0;"><tr><td style="background:${NUIT};border-radius:999px;"><a href="${lienSuivi(c.session)}" style="display:inline-block;padding:13px 26px;font-family:${SANS};font-size:15px;font-weight:600;color:${IVOIRE};text-decoration:none;border-radius:999px;">Suivre ma commande</a></td></tr></table>
+              <p style="margin:10px 0 0;font-family:${SANS};font-size:13px;line-height:20px;color:${ARDOISE};">Chaque étape, les photos de l’atelier et votre accord avant la coupe&nbsp;: tout est sur cette page, gardez ce lien.</p>` : ''}${blocChoix}
 
               <h2 style="margin:36px 0 18px;font-family:${SERIF};font-size:24px;line-height:30px;font-weight:500;color:${NUIT};">La suite</h2>
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${etapesHtml}

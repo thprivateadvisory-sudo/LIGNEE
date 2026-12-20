@@ -8,12 +8,18 @@
    Avis clients vérifiés (api/avis.js) : GET /avis (avis publiés), GET /avis/commande, POST /avis,
    page privée /avis/gerer, et chaque jour (cron) l'invitation à donner son avis.
 
+   Suivi des commandes et atelier (api/commandes.js) : chaque commande payée est enregistrée et suit ses étapes
+   (vêtements reçus, proposition validée par le client, confection, expédition, livraison) ; e-mail au client à
+   chaque étape, page client suivi.html (GET /suivi), atelier privé de Lignée sur /atelier.
+
    Secrets attendus : STRIPE_SECRET_KEY, RESEND_API_KEY (jamais dans le code, voir .github/workflows/api.yml).
    Stockage des avis : Cloudflare KV, liaison AVIS (wrangler.toml).
    Les prix sont fixés ICI, côté serveur : le navigateur ne peut pas les modifier. */
 
 import { commande, envoyer } from './mail.js';
 import * as avis from './avis.js';
+import * as commandes from './commandes.js';
+import { configuree as etiquetteConfiguree } from './etiquette.js';
 
 const SITE = 'https://maison-lignee.fr';
 const ORIGINES = [SITE, 'https://www.maison-lignee.fr'];
@@ -156,6 +162,8 @@ export async function inviter(env) {
       const email = (s.customer_details && s.customer_details.email) || s.customer_email;
       if (!email) continue;
       if (await env.AVIS.get('invitation:' + numero) || await env.AVIS.get('avis:' + numero)) continue;
+      // Commande suivie dans l'atelier : l'invitation part après la livraison (second passage ci-dessous).
+      if (await env.AVIS.get(commandes.cle(s.id))) continue;
       const objet = (s.metadata && s.metadata.objet) || '';
       const c = { session: s.id, numero, objetNom: avis.NOMS[objet] || 'Souvenir', nom: (s.customer_details && s.customer_details.name) || '', email };
       try {
@@ -166,6 +174,22 @@ export async function inviter(env) {
     }
     if (!r.has_more || !r.data.length) break;
     apres = r.data[r.data.length - 1].id;
+  }
+  // Commandes suivies : invitation APRES_LIVRAISON jours après la livraison confirmée,
+  // ou APRES_EXPEDITION jours après l'expédition si personne ne l'a confirmée.
+  const APRES_LIVRAISON = 4, APRES_EXPEDITION = 10;
+  for (const r of await commandes.lister(env)) {
+    const age = (Date.now() - new Date(r.m || r.d).getTime()) / 86400000;
+    const ageExp = r.x ? (Date.now() - new Date(r.x).getTime()) / 86400000 : 0;
+    if (!((r.e === 'livree' && age >= APRES_LIVRAISON) || (r.e === 'expediee' && ageExp >= APRES_EXPEDITION))) continue;
+    if (await env.AVIS.get('invitation:' + r.n) || await env.AVIS.get('avis:' + r.n)) continue;
+    const c = await commandes.lire(env, r.session);
+    if (!c || !c.email) continue;
+    try {
+      await avis.envoyerMail(env, avis.mailInvitation({ session: c.session, numero: c.numero, objetNom: c.objetNom, nom: c.nom, email: c.email }), 'invitation-avis-' + c.session);
+      await env.AVIS.put('invitation:' + c.numero, new Date().toISOString());
+      envoyees++;
+    } catch (e) { console.error('invitation', c.numero, e.message); }
   }
   return { envoyees };
 }
@@ -180,13 +204,14 @@ export function encoder(obj, prefixe, sortie = []) {
   }
   return sortie;
 }
-async function stripe(env, methode, chemin, params) {
+async function stripe(env, methode, chemin, params, idempotence) {
   const r = await fetch('https://api.stripe.com/v1/' + chemin, {
     method: methode,
     headers: {
       'Authorization': 'Bearer ' + env.STRIPE_SECRET_KEY,
       'Stripe-Version': VERSION_STRIPE,
-      'Content-Type': 'application/x-www-form-urlencoded'
+      'Content-Type': 'application/x-www-form-urlencoded',
+      ...(idempotence ? { 'Idempotency-Key': idempotence } : {})
     },
     body: params ? encoder(params).join('&') : undefined
   });
@@ -286,11 +311,19 @@ export async function facture(env, s) {
    un appel extérieur ne peut donc rien envoyer pour une commande qui n'existe pas ou n'est pas payée. */
 export async function confirmer(env, id) {
   if (!/^cs_(live|test)_[A-Za-z0-9]+$/.test(id || '')) return 'identifiant invalide';
-  if (!env.RESEND_API_KEY) return 'RESEND_API_KEY absente';
   const s = await stripe(env, 'GET', 'checkout/sessions/' + id + '?expand[]=line_items');
   if (!String(s.client_reference_id || '').startsWith('LS-')) return 'pas une commande Lignée';
   if (s.status !== 'complete' || !['paid', 'no_payment_required'].includes(s.payment_status)) return 'non payée';
+  // Fiche de suivi (atelier et page client), puis alerte « Nouvelle commande » à l'atelier, une seule fois.
+  if (env.AVIS) {
+    try {
+      const r = await commandes.creer(env, s);
+      if (r.nouvelle) await avis.envoyerMail(env, commandes.mailAtelier(env, r.commande, 'nouvelle'), 'atelier-nouvelle-' + s.id).catch(e => console.error('alerte atelier', s.id, e.message));
+    } catch (e) { console.error('suivi', s.id, e.message); }
+  }
+  if (!env.RESEND_API_KEY) return 'RESEND_API_KEY absente';
   const c = commande(s);
+  c.etiquette = etiquetteConfiguree(env);
   if (!c.email) return 'sans e-mail';
   // Sans facture (retard ou erreur Stripe), l'e-mail part quand même.
   c.facture = await facture(env, s).catch(e => { console.error('facture', s.id, e.message); return {}; });
@@ -299,8 +332,11 @@ export async function confirmer(env, id) {
 }
 
 export default {
+  // Chaque heure : étiquettes prépayées et colis en route ; à 8 h UTC, invitations à donner son avis.
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(inviter(env).then(r => console.log('invitations avis', r.envoyees)).catch(e => console.error('invitations avis', e.message)));
+    ctx.waitUntil(commandes.tacheHoraire(env).then(n => n && console.log('colis relevés', n)).catch(e => console.error('colis', e.message)));
+    if (new Date(event.scheduledTime || Date.now()).getUTCHours() === 8)
+      ctx.waitUntil(inviter(env).then(r => console.log('invitations avis', r.envoyees)).catch(e => console.error('invitations avis', e.message)));
   },
   async fetch(req, env, ctx) {
     const origine = req.headers.get('Origin') || '';
@@ -309,6 +345,10 @@ export default {
     try {
       if (url.pathname === '/avis' || url.pathname.startsWith('/avis/')) {
         const r = await routeAvis(req, env, ctx, url, origine);
+        if (r) return r;
+      }
+      if (url.pathname === '/suivi' || url.pathname.startsWith('/suivi/') || url.pathname === '/atelier' || url.pathname.startsWith('/atelier/')) {
+        const r = await commandes.route(req, env, ctx, url, { stripe, reponse, pageHtml, origine, origineAdmise });
         if (r) return r;
       }
       if (url.pathname === '/session' && req.method === 'POST') {

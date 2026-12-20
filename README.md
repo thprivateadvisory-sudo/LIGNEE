@@ -170,3 +170,44 @@ Délai de confection du doudou : **une semaine** après réception des vêtement
 Seul geste restant : l'e-mail sous 24 h avec l'adresse d'envoi des vêtements. **Pour le supprimer**, remplir `ADRESSE_ENVOI` dans `api/mail.js` (une ligne par élément, ex. `['Lignée · Atelier', '12 rue …', '75000 Paris']`) : l'adresse, les consignes d'emballage et le numéro de commande sont alors donnés dès la confirmation, et l'étape « Nous vous écrivons » disparaît.
 
 **À régler dans Stripe** : la facture affiche le nom public et l'adresse du compte Stripe (actuellement ceux d'une autre activité). Stripe → Paramètres → Informations publiques sur l'entreprise / Factures : mettre « Lignée » ; idéalement un compte Stripe dédié à Lignée une fois la société créée, avec SIREN et mention TVA.
+
+## Suivi de commande et atelier (décembre 2026)
+
+Chaque commande payée est enregistrée automatiquement (webhook Stripe) et suit six étapes : **commande confirmée → vêtements reçus → votre accord → en confection → expédiée → reçue** (ou annulée). Le client reçoit un e-mail à chaque étape et suit tout sur sa page personnelle.
+
+**Côté client : `suivi.html`** (lien `https://maison-lignee.fr/suivi?c=<id de session Stripe>`, dans l'e-mail de confirmation et sur `merci.html`) :
+- l'étape en cours, les nouvelles et les photos de l'atelier ;
+- **la proposition à valider en un clic** (« Je valide, vous pouvez commencer ») ou un changement à demander : rien n'est coupé avant son accord ;
+- **l'annulation en ligne tant que la confection n'a pas commencé**, avec remboursement intégral automatique par Stripe (CGV art. 7) ;
+- le numéro et le lien de suivi du colis, puis « Je l'ai bien reçu ».
+
+**Côté Lignée : l'atelier**, `https://lignee-paiement.muddy-fog-dddb.workers.dev/atelier` (à mettre en favori, fonctionne sur téléphone) :
+- Connexion sans mot de passe : saisir son adresse, un lien valable 15 minutes arrive par e-mail. Session de 30 jours. Adresses autorisées : `ATELIER` dans `api/commandes.js` (aujourd'hui `contact@maison-lignee.fr`). **Pour donner accès à la couturière**, y ajouter son adresse et pousser.
+- Liste des commandes par étape. Une commande est signalée « à surveiller » quand elle reste trop longtemps dans une étape (vêtements attendus 21 j, proposition à faire 3 j, attente du client 5 j, confection 14 j, expédiée 10 j : `ALERTES`).
+- Fiche de commande : informations client et personnalisation, historique, et un bouton par action : **Vêtements reçus**, **Envoyer la proposition**, **Le client a donné son accord** (s'il a répondu par téléphone), **Envoyer des nouvelles**, **Marquer expédiée** (Colissimo, Chronopost, Mondial Relay : le lien de suivi se fait tout seul), **Marquer livrée**, **Annuler et rembourser**. Photos prises au téléphone, réduites automatiquement. Notes privées (jamais montrées au client). Correction d'étape sans e-mail.
+- L'atelier reçoit un e-mail à chaque nouvelle commande et à chaque réponse du client (accord, demande de changement, annulation, réception), avec un bouton vers la fiche.
+- « Récupérer les commandes Stripe » ajoute les commandes payées des 90 derniers jours absentes de l'atelier (commandes passées avant cette mise à jour, webhook manqué), sans e-mail au client : régler ensuite leur étape avec « Corriger l'étape ».
+
+Invitation à donner son avis : pour une commande suivie, elle part 4 jours après la réception confirmée (ou 10 jours après l'expédition), et non plus 30 jours après le paiement.
+
+Fichiers : `api/commandes.js` (données, e-mails, atelier), routes dans `api/worker.js`, `suivi.html` et `js/suivi.js`. Stockage : même espace Cloudflare KV que les avis (clés `cmd:`, `photo:`). Aucun nouveau secret.
+
+## Étiquette d'envoi prépayée (Boxtal, Mondial Relay)
+
+La famille n'a plus d'adresse à attendre ni d'envoi à payer. Sur sa page de suivi, quand elle est prête, elle confirme son adresse et son portable (obligatoires pour le transporteur) et choisit le poids du colis (1, 2 ou 5 kg). L'étiquette est commandée chez Boxtal en **Mondial Relay, de point relais à point relais** (offre `MONR-CpourToi`). Elle s'affiche sur la page, part par e-mail en PDF joint, et la famille dépose le colis dans **n'importe quel point Mondial Relay**.
+
+- **Point de réception** : consigne Mondial Relay du Lidl, 2 rue Hélène Boucher, 54300 Moncel-lès-Lunéville (`RECEPTION_POINT` dans `api/etiquette.js`). Son code Boxtal est cherché automatiquement puis gardé 30 jours. Pour changer de point, modifier `RECEPTION_POINT` (ou y mettre directement `code`).
+- **Suivi du colis** relevé chaque heure : la famille voit « Colis déposé », « En chemin vers l'atelier »… et **l'atelier reçoit l'e-mail « Colis arrivé au point de réception »** dès qu'il est à retirer (code de retrait envoyé par SMS par Mondial Relay au téléphone de réception). Une fois retiré, cliquer sur « Vêtements reçus » avec une photo, comme avant.
+- **Seules les étiquettes demandées sont payées** (prélèvement sur le compte Boxtal). Dans l'atelier, « Annuler l'étiquette » la fait rembourser par Boxtal tant que le colis n'est pas déposé et permet à la famille d'en créer une autre. Boxtal annule d'elle-même une étiquette inutilisée après 30 jours.
+- Si Boxtal refuse une étiquette (adresse, téléphone), la famille voit un message clair et l'atelier reçoit un e-mail avec la raison.
+
+**Mise en route** :
+1. Compte pro sur boxtal.com, moyen de paiement enregistré.
+2. Boxtal → espace développeur → créer une application **API v3** → noter la clé d'accès et la clé secrète.
+3. GitHub → Settings → Secrets and variables → Actions, créer : `BOXTAL_ACCESS_KEY`, `BOXTAL_SECRET_KEY`, `RECEPTION_PRENOM`, `RECEPTION_NOM` (la personne qui retire les colis, pièce d'identité au nom), `RECEPTION_TELEPHONE` (son portable). Ces données restent secrètes, hors du code public.
+4. Actions → « Serveur de paiement » → Run workflow.
+5. Atelier → bouton **« Tester Boxtal »** : il doit afficher le point Lidl trouvé et la catégorie « vêtements ». Puis faire une vraie commande test et créer l'étiquette.
+
+Tant qu'un de ces secrets manque, rien ne change : la page de suivi et l'e-mail de confirmation gardent « nous vous écrivons sous 24 h avec l'adresse ». Option test : secret `BOXTAL_SANDBOX` = `1` avec les clés d'un compte de test Boxtal (non poussé par l'Action : à ajouter avec `wrangler secret put`).
+
+Fichiers : `api/etiquette.js` (Boxtal), intégration dans `api/commandes.js`, formulaire dans `js/suivi.js`. La tâche planifiée du Worker tourne désormais toutes les heures (`wrangler.toml`), les invitations à donner son avis restant à 8 h UTC.

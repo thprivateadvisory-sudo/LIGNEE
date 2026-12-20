@@ -3,6 +3,10 @@
 #   CLOUDFLARE_API_TOKEN   jeton Cloudflare « Edit Cloudflare Workers »
 #   STRIPE_SECRET_KEY      clé secrète Stripe (sk_live_…)
 #   RESEND_API_KEY         clé Resend (re_…) : e-mail « Merci pour votre commande » au client
+# Étiquette d'envoi prépayée (api/etiquette.js), facultatif :
+#   BOXTAL_ACCESS_KEY, BOXTAL_SECRET_KEY        clés d'une application API v3 Boxtal
+#   RECEPTION_PRENOM, RECEPTION_NOM             personne qui retire les colis au point de réception
+#   RECEPTION_TELEPHONE                         son portable (code de retrait Mondial Relay)
 name: Serveur de paiement
 
 on:
@@ -37,6 +41,22 @@ jobs:
           else
             printf '%s' "$RESEND_API_KEY" | npx --yes wrangler@4.165.0 secret put RESEND_API_KEY
           fi
+      - name: Étiquettes prépayées (Boxtal) et point de réception
+        env:
+          BOXTAL_ACCESS_KEY: ${{ secrets.BOXTAL_ACCESS_KEY }}
+          BOXTAL_SECRET_KEY: ${{ secrets.BOXTAL_SECRET_KEY }}
+          RECEPTION_PRENOM: ${{ secrets.RECEPTION_PRENOM }}
+          RECEPTION_NOM: ${{ secrets.RECEPTION_NOM }}
+          RECEPTION_TELEPHONE: ${{ secrets.RECEPTION_TELEPHONE }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        working-directory: api
+        run: |
+          manque=""
+          for nom in BOXTAL_ACCESS_KEY BOXTAL_SECRET_KEY RECEPTION_PRENOM RECEPTION_NOM RECEPTION_TELEPHONE; do
+            valeur="${!nom}"
+            if [ -z "$valeur" ]; then manque="$manque $nom"; else printf '%s' "$valeur" | npx --yes wrangler@4.165.0 secret put "$nom" >/dev/null && echo "  $nom : à jour"; fi
+          done
+          if [ -n "$manque" ]; then echo "::notice::Étiquette prépayée inactive tant que ces secrets manquent :$manque"; fi
       - name: Vérifier le serveur et la clé Stripe
         run: |
           URL=https://lignee-paiement.muddy-fog-dddb.workers.dev
@@ -47,6 +67,11 @@ jobs:
           R=$(curl -s -X POST "$URL/session" -H "Origin: https://maison-lignee.fr" -H "Content-Type: application/json" \
             -d '{"p":"coussin","q":1,"taille":"petit","livraison":"relais","numero":"LS-VERIF","nom":"Vérification automatique"}')
           if echo "$R" | grep -q '"clientSecret"'; then echo "  OK : Stripe accepte la clé, le paiement intégré fonctionne."; else echo "  ÉCHEC : $R"; exit 1; fi
+          echo "Suivi de commande (lien volontairement faux, réponse attendue 404) :"
+          S=$(curl -s -o /dev/null -w "%{http_code}" "$URL/suivi?c=cs_test_verification")
+          if [ "$S" = "404" ]; then echo "  OK : la page de suivi répond."; else echo "  ÉCHEC : HTTP $S"; exit 1; fi
+          echo "Atelier (page de connexion) :"
+          if curl -s "$URL/atelier" | grep -q "Recevoir mon lien"; then echo "  OK"; else echo "  ÉCHEC"; exit 1; fi
           echo "Avis clients (liste publique) :"
           A=$(curl -s "$URL/avis")
           if echo "$A" | grep -q '"total"'; then echo "  OK : $(echo "$A" | grep -o '"total":[0-9]*' | head -1) avis publiés."; else echo "  ÉCHEC : $A"; exit 1; fi
