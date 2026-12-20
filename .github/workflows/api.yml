@@ -3,6 +3,8 @@
 #   CLOUDFLARE_API_TOKEN   jeton Cloudflare « Edit Cloudflare Workers »
 #   STRIPE_SECRET_KEY      clé secrète Stripe (sk_live_…)
 #   RESEND_API_KEY         clé Resend (re_…) : e-mail « Merci pour votre commande » au client
+# Posé directement sur le worker (wrangler secret put), conservé à chaque déploiement :
+#   ESPACE_TOKEN           secret partagé avec l'Espace du groupe (lecture des ventes, api/espace.js)
 # Étiquette d'envoi prépayée (api/etiquette.js), facultatif :
 #   BOXTAL_ACCESS_KEY, BOXTAL_SECRET_KEY        clés d'une application API v3 Boxtal
 #   RECEPTION_PRENOM, RECEPTION_NOM             personne qui retire les colis au point de réception

@@ -35,6 +35,7 @@
 import { prenom, euros, commande, lienSuivi, DELAIS, ADRESSE_ENVOI, EMBALLAGE, REPONSE } from './mail.js';
 import { gabarit, p, surtitre, titre, bouton, signature, echap, envoyerMail, NOMS, lienAvis } from './avis.js';
 import * as etiquette from './etiquette.js';
+import { memeJeton } from './espace.js';
 
 const SITE = 'https://maison-lignee.fr';
 const API = 'https://lignee-paiement.muddy-fog-dddb.workers.dev';
@@ -755,6 +756,13 @@ function lireCookie(req) {
   return m ? m[1] : '';
 }
 async function connecte(req, env) {
+  // L'Espace du groupe ouvre l'atelier pour le président, sans lien par e-mail : il prouve qui il est
+  // avec le secret partagé ESPACE_TOKEN et dit qui agit (pour l'historique des commandes).
+  const esp = req.headers.get('X-Espace-Jeton');
+  if (esp) {
+    const qui = String(req.headers.get('X-Espace-Qui') || '').trim().toLowerCase().slice(0, 120);
+    return memeJeton(esp, env.ESPACE_TOKEN) && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(qui) ? { email: qui, espace: true } : null;
+  }
   const jeton = lireCookie(req);
   return jeton ? env.AVIS.get('atelier:' + jeton, 'json') : null;
 }

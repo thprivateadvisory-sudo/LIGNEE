@@ -12,7 +12,10 @@
    (vêtements reçus, proposition validée par le client, confection, expédition, livraison) ; e-mail au client à
    chaque étape, page client suivi.html (GET /suivi), atelier privé de Lignée sur /atelier.
 
-   Secrets attendus : STRIPE_SECRET_KEY, RESEND_API_KEY (jamais dans le code, voir .github/workflows/api.yml).
+   Espace du groupe (api/espace.js) : GET /espace/ventes (paiements encaissés) et GET /espace/paniers (tous les passages en caisse, clients Stripe), GET /espace/atelier (commandes en cours), réservés à l'Espace Financière Rose (secret ESPACE_TOKEN),
+   pour tenir à jour le chiffre d'affaires de Lignée et de Foyo dans son tableau de bord.
+
+   Secrets attendus : STRIPE_SECRET_KEY, RESEND_API_KEY, ESPACE_TOKEN (jamais dans le code, voir .github/workflows/api.yml).
    Stockage des avis : Cloudflare KV, liaison AVIS (wrangler.toml).
    Les prix sont fixés ICI, côté serveur : le navigateur ne peut pas les modifier. */
 
@@ -20,6 +23,7 @@ import { commande, envoyer } from './mail.js';
 import * as avis from './avis.js';
 import * as commandes from './commandes.js';
 import { configuree as etiquetteConfiguree } from './etiquette.js';
+import * as espace from './espace.js';
 
 const SITE = 'https://maison-lignee.fr';
 const ORIGINES = [SITE, 'https://www.maison-lignee.fr'];
@@ -343,6 +347,10 @@ export default {
     const url = new URL(req.url);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: entetes(origine) });
     try {
+      if (url.pathname.startsWith('/espace/')) {
+        const r = await espace.route(req, env, url, stripe);
+        if (r) return r;
+      }
       if (url.pathname === '/avis' || url.pathname.startsWith('/avis/')) {
         const r = await routeAvis(req, env, ctx, url, origine);
         if (r) return r;
