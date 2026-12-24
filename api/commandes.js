@@ -49,6 +49,7 @@ const adressesAtelier = env => [...ATELIER, ...String((env && env.ATELIER_EMAILS
 
 const ID_SESSION = /^cs_(live|test)_[A-Za-z0-9]+$/;
 const JOUR = 86400000;
+const SANS_RESEND = 'RESEND_API_KEY absente'; // réponse de envoyerMail quand rien n'est parti
 
 /* Étapes. client : ce que voit la famille ; atelier : nom de l'onglet dans l'atelier. */
 export const ETAPES = {
@@ -88,12 +89,19 @@ const jours = d => Math.floor((Date.now() - new Date(d).getTime()) / JOUR);
 
 export const cle = id => 'cmd:' + id;
 
+/* Souvenir terminé, adresse demandée au client (c.demandeRetour = date du dernier e-mail parti) et toujours sans
+   réponse : une seule relance automatique, RELANCE_JOURS après. Les demandes d'avant décembre 2026 n'ont pas cette
+   date : elles ne sont jamais relancées seules. */
+export const RELANCE_JOURS = 5;
+const aRelancer = c => !!(c.demandeRetour && !c.relanceRetour && !c.destination && c.email && ['confection', 'proposition'].includes(c.etape));
+
 /* Résumé gardé dans les métadonnées de la clé KV : la liste de l'atelier se lit sans ouvrir chaque commande. */
 function resume(c) {
   const fr = frais(c);
   return { n: c.numero, e: c.etape, o: c.objet, q: c.quantite, nom: String(c.nom || c.email || '').slice(0, 60), d: c.date, m: c.depuis, t: c.total, x: c.expedition ? c.expedition.date : '',
     l: c.etiquette && c.etiquette.statut !== 'annulee' && !c.etiquette.arrivee ? 1 : 0,
     r: c.envoi && c.envoi.statut !== 'annulee' && !c.envoi.fini ? 1 : 0,
+    a: aRelancer(c) ? 1 : 0,
     f: fr.cout, s: fr.paye, k: fr.complet ? 1 : 0 };
 }
 
@@ -281,7 +289,10 @@ const photosHtml = (c, ids) => (ids || []).length ? `<table role="presentation" 
 const citation = t => t ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 22px;background:#F5F1E8;border-left:3px solid #B89B5E;"><tr><td style="padding:16px 20px;font-family:Inter,'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:15px;line-height:24px;color:#1B2A41;">${echap(t).replace(/\n/g, '<br>')}</td></tr></table>` : '';
 const pied = c => p(`<span style="font-size:13px;">Commande ${echap(c.numero)} · ${echap(c.objetNom)}${c.quantite > 1 ? ' × ' + c.quantite : ''}. Une question&nbsp;? Répondez simplement à cet e-mail, une personne de la maison vous répond.</span>`, 0) + signature;
 
-/* type : recus, proposition, confection, nouvelles, expediee, annulee. e : entrée du journal (texte, photos). */
+/* Accords : la boîte et la plaque sont féminines. */
+const accord = c => ['boite', 'plaque'].includes(c.objet) ? { fem: 'e', il: 'elle', Il: 'Elle', le: 'la' } : { fem: '', il: 'il', Il: 'Il', le: 'le' };
+
+/* type : recus, proposition, confection, nouvelles, termine, destination, relance, disponible, expediee, annulee, etiquette. e : entrée du journal (texte, photos). */
 export function mailClient(c, type, e = {}) {
   const pr = prenom(c.nom);
   const bonjour = `Bonjour${pr ? ' ' + pr : ''},`;
@@ -312,14 +323,37 @@ export function mailClient(c, type, e = {}) {
       bouton(suivi, 'Suivre ma commande') + pied(c);
     texte = [bonjour, '', `Votre ${objet} est terminé. Il part dans les prochains jours${c.envoi && c.envoi.vers ? ' vers ' + c.envoi.vers : ''} : vous recevez le numéro de suivi dès qu’il est déposé.`, '', ...msg, ...textePhotos, `Suivre votre commande : ${suivi}`];
   } else if (type === 'destination') {
-    const dom = c.livraison === 'domicile';
-    sujet = dom ? `Votre ${objet} est prêt : votre adresse de livraison` : `Votre ${objet} est prêt : choisissez votre point relais`;
-    pre = 'Une minute suffit, il part dès que c’est fait.';
-    corps = surtitre('Presque fini') + titre(`${echap(bonjour)}<br>votre ${echap(objet)} est prêt à partir.`) +
-      citation(e.texte) + photosHtml(c, e.photos) +
-      p(dom ? 'Il ne nous manque que votre adresse de livraison. Indiquez-la sur votre page : il part aussitôt.' : 'Il ne nous manque que le point relais où vous souhaitez le retirer. Choisissez-le sur votre page, près de chez vous : il part aussitôt.') +
-      bouton(suivi + '#retour', dom ? 'Indiquer mon adresse' : 'Choisir mon point relais') + pied(c);
-    texte = [bonjour, '', `Votre ${objet} est prêt à partir.`, dom ? 'Indiquez votre adresse de livraison :' : 'Choisissez votre point relais :', `${suivi}#retour`, '', ...msg];
+    const dom = c.livraison === 'domicile', { fem, il, Il, le } = accord(c), vet = AVEC_VETEMENTS(c.objet);
+    const fait = vet ? 'Nous l’avons réalisé à la main avec les vêtements que vous nous avez confiés, et tout le soin qu’ils méritaient.' : `Nous l’avons préparé${fem} avec tout le soin qu’${il} méritait.`;
+    const merci = vet ? 'Merci de nous avoir confié ces vêtements, et un peu de votre histoire. Nous savons ce qu’ils représentent, et nous en garderons un souvenir ému.' : 'Merci de nous avoir confié un peu de votre histoire. Nous en garderons un souvenir ému.';
+    const infos = [
+      ['Vos nom et prénom', dom ? '' : 'tels qu’ils figurent sur votre pièce d’identité, demandée au retrait'],
+      [dom ? 'Votre adresse de livraison complète' : 'Votre adresse postale complète', ''],
+      ['Votre numéro de portable', dom ? 'pour la livraison' : 'pour recevoir l’avis d’arrivée'],
+      ...(dom ? [] : [['Le point relais Mondial Relay de votre choix', 'près de chez vous']])
+    ];
+    sujet = `Votre ${objet} est prêt${fem} à vous rejoindre`;
+    pre = dom ? `Confirmez votre adresse : ${il} part dès votre réponse.` : `Confirmez votre adresse et votre point relais : ${il} part dès votre réponse.`;
+    corps = surtitre('Prêt à partir') + titre(`${echap(bonjour)}<br>votre ${echap(objet)} est terminé${fem}.`) +
+      p(fait) + citation(e.texte) + photosHtml(c, e.photos) +
+      p(`${Il} est prêt${fem} à prendre la route. Pour qu’${il} vous parvienne sans encombre, merci de nous confirmer sur votre page, en une minute&nbsp;:`) +
+      p(infos.map(([a, b]) => `•&nbsp; <strong style="color:#1B2A41;">${a}</strong>${b ? `, ${b}` : ''}`).join('<br>')) +
+      bouton(suivi + '#retour', dom ? 'Confirmer mon adresse' : 'Confirmer mon adresse et mon relais') +
+      p('Dès votre réponse, nous préparons l’envoi. Vous recevez le numéro de suivi au départ du colis.') +
+      p(merci) + pied(c);
+    texte = [bonjour, '', `Votre ${objet} est terminé${fem}. ${fait}`, '', ...msg, ...textePhotos, `${Il} est prêt${fem} à prendre la route. Pour qu’${il} vous parvienne sans encombre, merci de nous confirmer sur votre page :`, '',
+      ...infos.map(([a, b]) => `- ${a}${b ? ', ' + b : ''}`), '', `${dom ? 'Confirmer mon adresse' : 'Confirmer mon adresse et mon relais'} : ${suivi}#retour`, '',
+      'Dès votre réponse, nous préparons l’envoi. Vous recevez le numéro de suivi au départ du colis.', '', merci];
+  } else if (type === 'relance') {
+    const dom = c.livraison === 'domicile', { fem, Il, le } = accord(c);
+    const manque = dom ? 'votre adresse de livraison et votre numéro de portable' : 'votre adresse, votre numéro de portable et le point relais où vous souhaitez ' + le + ' retirer';
+    sujet = `Votre ${objet} vous attend`;
+    pre = `Nous ${le} gardons précieusement à l’atelier.`;
+    corps = surtitre('Prêt à partir') + titre(`${echap(bonjour)}<br>votre ${echap(objet)} vous attend.`) +
+      p(`${Il} est prêt${fem}, et nous ${le} gardons précieusement à l’atelier. Il ne nous manque que ${manque}.`) +
+      p('Prenez le temps qu’il vous faut&nbsp;: une minute sur votre page suffira.') +
+      bouton(suivi + '#retour', dom ? 'Confirmer mon adresse' : 'Confirmer mon adresse et mon relais') + pied(c);
+    texte = [bonjour, '', `Votre ${objet} est prêt${fem}, et nous ${le} gardons précieusement à l’atelier. Il ne nous manque que ${manque}.`, '', 'Prenez le temps qu’il vous faut : une minute sur votre page suffira.', '', `${suivi}#retour`];
   } else if (type === 'disponible') {
     sujet = `Votre ${objet} vous attend au point relais`;
     pre = 'Il est arrivé : pensez à le retirer avec une pièce d’identité.';
@@ -578,15 +612,26 @@ export async function actualiserRetour(env, c, forcer) {
   return c;
 }
 
-/* Chaque heure (cron) : étiquettes en préparation, colis de vêtements en route, souvenirs en route. */
+/* Relance automatique, en journée seulement (8 h à 18 h UTC). La clé d'envoi fixe évite tout doublon. */
+export async function relancerRetour(env, c, maintenant = Date.now()) {
+  const h = new Date(maintenant).getUTCHours();
+  if (!aRelancer(c) || h < 8 || h >= 18 || maintenant - new Date(c.demandeRetour).getTime() < RELANCE_JOURS * JOUR) return false;
+  if (await envoyerMail(env, mailClient(c, 'relance'), 'suivi-relance-auto-' + c.session) === SANS_RESEND) return false;
+  c.relanceRetour = new Date(maintenant).toISOString();
+  passer(c, null, { type: 'note', par: 'systeme', texte: 'Client relancé automatiquement pour son adresse de retour.' });
+  await ecrire(env, c);
+  return true;
+}
+
+/* Chaque heure (cron) : étiquettes en préparation, colis de vêtements en route, souvenirs en route, relances. */
 export async function tacheHoraire(env) {
   if (!env.AVIS || !etiquette.configuree(env)) return 0;
   let n = 0;
   for (const r of await lister(env)) {
     const aller = r.e === 'payee' && r.l, retour = r.r && ['confection', 'proposition', 'expediee'].includes(r.e);
-    if (!aller && !retour) continue;
+    if (!aller && !retour && !r.a) continue;
     const c = await lire(env, r.session);
-    try { if (aller) await actualiserColis(env, c); else await actualiserRetour(env, c); n++; } catch (err) { console.error('colis', r.n, err.message); }
+    try { if (aller) await actualiserColis(env, c); else if (retour) await actualiserRetour(env, c); else await relancerRetour(env, c); n++; } catch (err) { console.error('colis', r.n, err.message); }
   }
   return n;
 }
@@ -991,7 +1036,7 @@ function carteEnvoi(c, config) {
   if (!config.active && !d && !x) return '';
   return `<div class="carte${x && x.statut === 'prete' && c.etape !== 'expediee' && c.etape !== 'livree' ? ' or' : ''}"><h2>Envoi au client</h2><dl>
 <dt>Retour</dt><dd>${c.livraison === 'domicile' ? 'à domicile (option payée)' : 'en point relais (inclus)'}</dd>
-<dt>Où</dt><dd>${d ? echap(ou) + `<br><span class="m">${echap(d.adresse.prenom + ' ' + d.adresse.nom)} · ${echap(d.adresse.telephone || '')}</span>` : `<span class="badge alerte">pas encore indiqué par le client</span>`}</dd>
+<dt>Où</dt><dd>${d ? echap(ou) + `<br><span class="m">${echap(d.adresse.prenom + ' ' + d.adresse.nom)} · ${echap(d.adresse.telephone || '')}</span>` : `<span class="badge alerte">pas encore indiqué par le client</span>${c.demandeRetour ? `<br><span class="m">Demandé le ${echap(dateFr(c.demandeRetour))} · ${c.relanceRetour ? 'relancé le ' + echap(dateFr(c.relanceRetour)) : aRelancer(c) ? 'relance automatique le ' + echap(dateFr(new Date(c.demandeRetour).getTime() + RELANCE_JOURS * JOUR)) : ''}</span>` : ''}`}</dd>
 ${x ? `<dt>Étiquette</dt><dd>${echap(x.nomOffre)} · ${echap(dateFr(x.date, true))}${x.prixHT != null ? ' · ' + euros(Math.round(x.prixHT * 100)) + ' HT' : ''}</dd>
 <dt>État</dt><dd><span class="badge${x.incident ? ' alerte' : ''}">${echap(x.suivi ? etiquette.ETATS_RETOUR[x.suivi.statut] || x.suivi.statut : x.statut === 'prete' ? 'À imprimer et déposer' : 'En préparation chez Boxtal')}</span>${x.suivi && x.suivi.numero ? ` · ${echap(x.suivi.numero)}${x.suivi.lien ? ` · <a href="${echap(x.suivi.lien)}" target="_blank">suivre</a>` : ''}` : ''}</dd>` : ''}
 ${bilan}</dl>
@@ -1018,7 +1063,7 @@ export function pageCommande(c, qui, message, erreur, config = { active: false, 
     actions.push(formAction(c, 'termine', sans ? 'Terminé' : 'Terminé : créer l’étiquette de retour', { or: true,
       aide: sans ? 'Étiquettes Boxtal non configurées : utilisez « Expédier autrement » ci-dessous.'
         : dest ? `L’étiquette est créée chez Boxtal vers ${dest.mode === 'relais' && dest.point ? 'le point relais « ' + echap(dest.point.nom) + ' »' : 'son domicile'}, et vous arrive par e-mail à imprimer. Le client reçoit vos photos ; il est prévenu seul au dépôt, puis à la livraison.`
-        : `Le client n’a pas encore indiqué ${c.livraison === 'domicile' ? 'son adresse' : 'son point relais'} : il reçoit vos photos et le lui est demandé. L’étiquette se crée seule dès qu’il répond.`,
+        : `Le client n’a pas encore indiqué ${c.livraison === 'domicile' ? 'son adresse' : 'son point relais'} : il reçoit « Votre ${echap(c.objetNom.toLowerCase())} est prêt${accord(c).fem} à vous rejoindre » avec vos photos, et confirme ses coordonnées en un clic. L’étiquette se crée seule dès qu’il répond ; sinon, une relance part après ${RELANCE_JOURS} jours.`,
       labelMessage: 'Un mot au client (facultatif)', placeholder: 'Le voici terminé, avec la poche de sa chemise sur le ventre.' }));
   }
   if (envoiActif && ['confection', 'proposition'].includes(c.etape)) {
@@ -1127,12 +1172,13 @@ export async function actionAtelier(env, ctx, stripe, c, champs, photos, qui) {
       mail = 'termine';
     } else {
       mail = 'destination';
-      retour = `Bravo. Le client n’a pas encore indiqué ${c.livraison === 'domicile' ? 'son adresse' : 'son point relais'} : il vient de recevoir la demande avec vos photos, et l’étiquette se créera seule dès qu’il répond (vous la recevrez par e-mail).`;
+      retour = `Bravo. Le client n’a pas encore indiqué ${c.livraison === 'domicile' ? 'son adresse' : 'son point relais'} : il vient de recevoir la demande avec vos photos, et l’étiquette se créera seule dès qu’il répond (vous la recevrez par e-mail). Sans réponse, il est relancé une fois dans ${RELANCE_JOURS} jours.`;
       if (!prevenir) retour += ' Attention : « Envoyer l’e-mail » n’était pas coché, il n’est pas prévenu.';
     }
   } else if (action === 'relancer') {
     if (c.destination) throw new Error('Le client a déjà indiqué où recevoir son souvenir.');
-    await envoyerMail(env, mailClient(c, c.termine ? 'destination' : 'recus'), `suivi-relance-${c.session}-${c.journal.length}`);
+    const parti = await envoyerMail(env, mailClient(c, c.termine ? 'relance' : 'recus'), `suivi-relance-${c.session}-${c.journal.length}`);
+    if (c.termine && parti !== SANS_RESEND) c.demandeRetour = new Date().toISOString();
     passer(c, null, { type: 'note', par: qui, texte: 'Client relancé pour son adresse de retour.' });
     retour = 'Demande renvoyée au client.';
   } else if (action === 'retour-relire') {
@@ -1203,7 +1249,9 @@ export async function actionAtelier(env, ctx, stripe, c, champs, photos, qui) {
   await ecrire(env, c);
   if (mail && prevenir && c.email) {
     const m = mailClient(c, mail, { texte: message, photos: ids });
-    await envoyerMail(env, m, `suivi-${mail}-${c.session}-${c.journal.length}`).catch(e => { retour += ' Attention : l’e-mail au client n’est pas parti (' + e.message.slice(0, 80) + ').'; });
+    await envoyerMail(env, m, `suivi-${mail}-${c.session}-${c.journal.length}`).then(async parti => {
+      if (mail === 'destination' && parti !== SANS_RESEND) { c.demandeRetour = new Date().toISOString(); await ecrire(env, c); }
+    }).catch(e => { retour += ' Attention : l’e-mail au client n’est pas parti (' + e.message.slice(0, 80) + ').'; });
     if (!env.RESEND_API_KEY) retour += ' (Aucun e-mail : clé Resend absente.)';
   }
   return retour;
