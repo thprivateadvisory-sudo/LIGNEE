@@ -1,6 +1,7 @@
 """Étiquettes à coller sur les cartons : python3 etiquettes/generer.py
 
 Sortie : etiquettes/etiquettes-carton.pdf (A4, 8 étiquettes de 105 x 74,25 mm).
+Ni prix ni contenu du colis sur l'étiquette : elle est visible de tous (risque de vol).
 Nécessite segno, Playwright et Chromium.
 """
 import os, pathlib
@@ -15,9 +16,8 @@ QR = segno.make("https://maison-lignee.fr", error="q", micro=False).svg_inline(
 
 ETIQUETTE = f"""<section><div class="g">
 <img src="{RACINE}/images/logo-lignee.png">
-<h1>Ses vêtements,<br><em>encore dans vos bras.</em></h1>
-<p>Doudous et coussins souvenir,<br>cousus à la main en France.</p>
-<p class="offre"><b>Doudou 99&nbsp;€, les suivants 79&nbsp;€</b><br>dans la même commande</p>
+<h1>Ce qui compte<br><em>se transmet.</em></h1>
+<p class="offre">Cousu à la main en France,<br>avec soin, pour votre famille.</p>
 </div><div class="d">{QR}<span>Scannez pour découvrir</span><b>maison-lignee.fr</b></div></section>"""
 
 HTML = f"""<!doctype html><meta charset="utf-8"><style>
@@ -29,10 +29,10 @@ HTML = f"""<!doctype html><meta charset="utf-8"><style>
 body{{width:210mm;height:297mm;display:grid;grid-template:repeat(4,74.25mm)/105mm 105mm;position:relative;
  font-family:I;color:#1B2A41;overflow:hidden}}
 section{{padding:8mm 8mm 8mm 9mm;display:flex;justify-content:space-between;align-items:center}}
-.g{{width:49mm}} img{{width:25mm;display:block;margin-bottom:3.5mm}}
-h1{{font:500 15.5pt/1.08 C;white-space:nowrap}} em{{color:#7D6431}}
-p{{font-size:7.4pt;line-height:1.45;margin-top:2.4mm}}
-.offre{{border-top:.3mm solid #B89B5E;padding-top:2.2mm;white-space:nowrap}} .offre b{{font-weight:600}}
+.g{{width:49mm}} img{{width:29mm;display:block;margin-bottom:3.5mm}}
+h1{{font:500 19pt/1.08 C;white-space:nowrap}} em{{color:#7D6431}}
+p{{font-size:8pt;line-height:1.45;margin-top:3.5mm}}
+.offre{{border-top:.3mm solid #B89B5E;padding-top:3mm;white-space:nowrap}}
 .d{{width:34mm;text-align:center;font-size:7pt}} svg{{width:34mm;height:34mm;display:block;margin-bottom:2.5mm}}
 .d span,.d b{{display:block}} .d b{{font-size:8.6pt;font-weight:600;margin-top:.8mm}}
 i{{position:absolute;background:#aaa}}
