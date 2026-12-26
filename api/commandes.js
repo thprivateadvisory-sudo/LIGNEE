@@ -114,8 +114,10 @@ export function frais(c) {
   const ok = x => x && x.statut !== 'annulee' && x.prixHT != null;
   const aller = ok(c.etiquette) ? Math.round(c.etiquette.prixHT * 100) : 0;
   const retour = ok(c.envoi) ? Math.round(c.envoi.prixHT * 100) : 0;
+  // Étiquettes achetées directement sur le site de Boxtal, reliées par leur numéro (carte « Ce que rapporte cette commande »).
+  const main = (c.boxtalMain || []).reduce((t, x) => t + (x.prixHT != null ? Math.round(x.prixHT * 100) : 0), 0);
   const paye = c.livraison === 'domicile' ? ((c.lignes || []).find(l => /domicile/i.test(l.libelle)) || {}).montant || SUPPLEMENT_DOMICILE : 0;
-  return { aller, retour, cout: aller + retour, paye, complet: !!(ok(c.envoi) && (ok(c.etiquette) || !AVEC_VETEMENTS(c.objet))) };
+  return { aller, retour, main, cout: aller + retour + main, paye, complet: !!(ok(c.envoi) && (ok(c.etiquette) || !AVEC_VETEMENTS(c.objet))) };
 }
 
 export async function lire(env, id) {
@@ -1099,7 +1101,7 @@ function carteEnvoi(c, config) {
   const form = (action, libelle, cls) => `<form method="post" action="/atelier/action" enctype="multipart/form-data"><input type="hidden" name="c" value="${echap(c.session)}"><input type="hidden" name="action" value="${action}"><button class="${cls || 'sec'}">${libelle}</button></form>`;
   const ou = d ? (d.mode === 'relais' && d.point ? `Point relais ${d.point.nom}, ${d.point.adresse} (${d.point.code})` : `${d.adresse.rue}${d.adresse.complement ? ', ' + d.adresse.complement : ''}, ${d.adresse.cp} ${d.adresse.ville}`) : '';
   const fr = frais(c);
-  const lignesFrais = [fr.aller ? `Envoi des vêtements · ${euros(fr.aller)} HT` : '', fr.retour ? `Retour du souvenir · ${euros(fr.retour)} HT` : '', fr.paye ? `Payé par le client (retour à domicile) · ${euros(fr.paye)} TTC` : ''].filter(Boolean);
+  const lignesFrais = [fr.aller ? `Envoi des vêtements · ${euros(fr.aller)} HT` : '', fr.retour ? `Retour du souvenir · ${euros(fr.retour)} HT` : '', fr.main ? `Achetée sur Boxtal · ${euros(fr.main)} HT` : '', fr.paye ? `Payé par le client (retour à domicile) · ${euros(fr.paye)} TTC` : ''].filter(Boolean);
   const bilan = fr.cout ? `<dt>Frais d’envoi</dt><dd>${lignesFrais.map(echap).join('<br>')}<br><b>Coût pour Lignée · ≈ ${euros(Math.max(0, Math.round(fr.cout * 1.2) - fr.paye))} TTC</b></dd>` : '';
   if (!config.active && !d && !x) return '';
   return `<div class="carte${x && x.statut === 'prete' && c.etape !== 'expediee' && c.etape !== 'livree' ? ' or' : ''}"><h2>Envoi au client</h2><dl>
@@ -1504,6 +1506,7 @@ async function routeAtelier(req, env, ctx, url, outils) {
   if (url.pathname === '/atelier/commande' && req.method === 'GET') {
     const c = await lire(env, url.searchParams.get('c'));
     if (c && c.envoi && etiquette.configuree(env)) await actualiserRetour(env, c).catch(e => console.error('retour', c.numero, e.message));
+    if (c && direction) await comptes.completerMontants(env, stripe, c).catch(e => console.error('montants', c.numero, e.message));
     if (!c) return pageHtml(page('Introuvable', '<p class="err">Commande introuvable.</p><p><a href="/atelier">← Toutes les commandes</a></p>', qui), 404);
     return pageHtml(pageCommande(c, qui, url.searchParams.get('ok') || url.searchParams.get('err') || '', !!url.searchParams.get('err'), { active: etiquette.configuree(env), manque: etiquette.manque(env), reglages: direction ? await comptes.lireReglages(env) : null }));
   }

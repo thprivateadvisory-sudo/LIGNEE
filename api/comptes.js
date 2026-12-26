@@ -5,10 +5,10 @@
    dans ATELIER_EMAILS suit les commandes mais ne voit ni les coûts ni le bénéfice.
 
    D'où viennent les montants (tous en centimes) :
-     - ventes et remboursements : la commande, puis le relevé Stripe (chaque matin, ou bouton « Actualiser ») ;
+     - ventes et remboursements : la commande, puis le relevé Stripe (chaque heure, à l'ouverture de la fiche, ou bouton « Actualiser ») ;
      - frais de paiement : les vrais frais Stripe ; en attendant le relevé, estimation 1,5 % + 0,25 € ;
-     - envois : étiquettes Boxtal, aller et retour ;
-     - confection et fournitures : montant saisi sur la commande, sinon coût habituel par pièce (réglages) ;
+     - envois : étiquettes Boxtal, aller et retour ; celles achetées sur leur site sont reliées par leur numéro ;
+     - couturière : montant saisi sur la commande, sinon coût habituel par pièce (réglages) ;
      - autres dépenses (publicité, matériel…) : saisies ici.
    Tout ce qui touche une commande compte au mois de son paiement (heure de Paris).
 
@@ -18,6 +18,7 @@
 
 import { euros } from './mail.js';
 import { echap, NOMS } from './avis.js';
+import * as etiquette from './etiquette.js';
 import { page, navigation, lister, lire, ecrire, resume, ETAPES } from './commandes.js';
 
 export const CATEGORIES = { publicite: 'Publicité', fournitures: 'Tissus et fournitures', materiel: 'Matériel', emballage: 'Emballages et cartons', abonnement: 'Abonnements et logiciels', assurance: 'Assurance et banque', deplacement: 'Déplacements', autre: 'Autre' };
@@ -117,6 +118,47 @@ export function bilan(comptes, depenses, periode) {
 
 /* ---------- Relevé Stripe ---------- */
 
+const objetOuNull = x => x && typeof x === 'object' ? x : null;
+/* Frais réels, remboursement et moyen de paiement d'une session (payment_intent.latest_charge.balance_transaction développé). */
+function montantsStripe(s) {
+  const pi = objetOuNull(s.payment_intent), ch = pi && objetOuNull(pi.latest_charge), bt = ch && objetOuNull(ch.balance_transaction);
+  return { frais: bt ? bt.fee : null, rembourse: ch ? ch.amount_refunded || 0 : 0, moyen: ch && ch.payment_method_details ? ch.payment_method_details.type || '' : '' };
+}
+const MOYENS = { card: 'carte', klarna: 'Klarna', link: 'Link', paypal: 'PayPal', sepa_debit: 'prélèvement', bancontact: 'Bancontact', ideal: 'iDEAL', alma: 'Alma', billie: 'Billie', scalapay: 'Scalapay' };
+
+/* À l'ouverture d'une fiche : va chercher ce qui manque encore (vrais frais Stripe, prix d'une étiquette Boxtal). */
+export async function completerMontants(env, stripe, c) {
+  let change = false;
+  if (c.total > 0 && env.STRIPE_SECRET_KEY && (!c.stripe || c.stripe.frais == null || c.stripe.moyen == null)) {
+    try {
+      const m = montantsStripe(await stripe(env, 'GET', `checkout/sessions/${encodeURIComponent(c.session)}?expand[]=payment_intent.latest_charge.balance_transaction`));
+      if (m.frais != null) { c.stripe = { ...m, date: new Date().toISOString() }; change = true; }
+    } catch (e) { console.error('frais Stripe', c.numero, e.message); }
+  }
+  if (etiquette.configuree(env)) for (const x of [c.etiquette, c.envoi, ...(c.boxtalMain || [])]) {
+    if (!x || !x.id || x.statut === 'annulee' || x.prixHT != null) continue;
+    try { const p = await etiquette.prixCommande(env, x.id); if (p != null) { x.prixHT = p; change = true; } } catch (e) { console.error('prix Boxtal', c.numero, e.message); }
+  }
+  if (change) await ecrire(env, c);
+  return change;
+}
+
+/* Numéros de commande Boxtal saisis sur la fiche → étiquettes avec leur prix, lu chez Boxtal. */
+async function lireBoxtalMain(env, c, texte) {
+  const ids = [...new Set(String(texte).toUpperCase().split(/[\s,;]+/).filter(Boolean))];
+  if (ids.length > 5) throw new Error('Cinq étiquettes Boxtal au plus par commande.');
+  const res = [];
+  for (const id of ids) {
+    if (!/^[A-Z0-9-]{8,40}$/.test(id)) throw new Error(`« ${id.slice(0, 40)} » n’est pas un numéro de commande Boxtal.`);
+    if ([c.etiquette, c.envoi].some(x => x && String(x.id).toUpperCase() === id && x.statut !== 'annulee')) throw new Error(`L’étiquette ${id} est déjà comptée automatiquement.`);
+    const deja = (c.boxtalMain || []).find(x => x.id === id);
+    if (deja && deja.prixHT != null) { res.push(deja); continue; }
+    if (!etiquette.configuree(env)) throw new Error('Boxtal n’est pas configuré : saisissez le prix dans « Autres frais ».');
+    res.push({ id, prixHT: await etiquette.prixCommande(env, id), date: new Date().toISOString() });
+  }
+  return res;
+}
+
 /* Vrais frais de paiement et remboursements (y compris ceux faits directement dans Stripe).
    N'écrit que les commandes dont un montant a changé. jours : profondeur du relevé. */
 export async function releverStripe(env, stripe, jours) {
@@ -128,14 +170,11 @@ export async function releverStripe(env, stripe, jours) {
     for (const s of r.data) {
       const k = connues.get(s.id);
       if (!k) continue;
-      const pi = s.payment_intent && typeof s.payment_intent === 'object' ? s.payment_intent : null;
-      const ch = pi && pi.latest_charge && typeof pi.latest_charge === 'object' ? pi.latest_charge : null;
-      const bt = ch && ch.balance_transaction && typeof ch.balance_transaction === 'object' ? ch.balance_transaction : null;
-      const frais = bt ? bt.fee : null, rembourse = ch ? ch.amount_refunded || 0 : 0;
+      const { frais, rembourse, moyen } = montantsStripe(s);
       if (k.z && (frais == null || k.fs === frais) && (k.rb || 0) >= rembourse) continue;
       const c = await lire(env, s.id);
       if (!c) continue;
-      c.stripe = { frais: frais != null ? frais : c.stripe ? c.stripe.frais : null, rembourse, date: new Date().toISOString() };
+      c.stripe = { frais: frais != null ? frais : c.stripe ? c.stripe.frais : null, rembourse, moyen, date: new Date().toISOString() };
       await ecrire(env, c);
       changees++;
     }
@@ -164,20 +203,23 @@ export function bandeauMois(b) {
 export function carteRentabilite(c, reglages) {
   const k = compteCommande({ session: c.session, ...resume(c) }, reglages);
   const hab = coutHabituel(reglages, c.objet, k.jour);
-  const saisi = c.couts || {};
+  const saisi = c.couts || {}, main = c.boxtalMain || [];
+  const sansPrix = [c.etiquette, c.envoi, ...main].some(x => x && x.statut !== 'annulee' && x.prixHT == null);
   return `<div class="carte" id="rentabilite"><h2>Ce que rapporte cette commande</h2><dl class="compte">
 <dt>Payé par le client</dt><dd>${euros(k.total)}</dd>
 ${k.rembourse ? `<dt>Remboursé</dt><dd>${moins(k.rembourse)}</dd>` : ''}
 ${k.tva ? `<dt>TVA</dt><dd>${moins(k.tva)}</dd>` : ''}
-<dt>Frais Stripe${k.stripeEstime ? ' (estimés)' : ''}</dt><dd>${moins(k.stripe)}</dd>
-<dt>Étiquettes d’envoi</dt><dd>${moins(k.envois)}</dd>
-<dt>Confection et fournitures${k.source === 'habituel' ? ' (coût habituel)' : ''}</dt><dd>${k.source === 'manquant' ? '<span class="badge alerte">à renseigner</span>' : moins(k.confection)}</dd>
+<dt>Frais Stripe${k.stripeEstime ? ' (estimés)' : c.stripe && c.stripe.moyen ? ` (${echap(MOYENS[c.stripe.moyen] || c.stripe.moyen)})` : ''}</dt><dd>${moins(k.stripe)}</dd>
+<dt>Étiquettes Boxtal${reglages.tva ? ' (HT)' : ' (TTC)'}</dt><dd>${sansPrix ? '<span class="badge alerte">prix en attente</span>' : moins(k.envois)}</dd>
+<dt>Couturière${k.source === 'habituel' ? ' (coût habituel)' : ''}</dt><dd>${k.source === 'manquant' ? '<span class="badge alerte">à renseigner</span>' : moins(k.confection)}</dd>
 ${k.autres ? `<dt>Autres frais</dt><dd>${moins(k.autres)}</dd>` : ''}
 <dt class="total">Bénéfice${k.source === 'manquant' ? ' provisoire' : ''}</dt><dd class="total"><b${couleur(k.benefice)}>${signe(k.benefice)}</b></dd></dl>
 <details${k.source === 'manquant' ? ' open' : ''}><summary class="lien-resume">Renseigner les coûts</summary>
 <form method="post" action="/atelier/couts" style="margin-top:12px"><input type="hidden" name="c" value="${echap(c.session)}">
-<label>Confection et fournitures, pour toute la commande (€)<input type="text" name="confection" inputmode="decimal" autocomplete="off" value="${champMontant(saisi.confection)}" placeholder="${hab != null ? 'Vide = coût habituel, ' + champMontant(hab * k.q) : 'ex. 35'}"></label>
-<label>Autres frais : envoi sans Boxtal, retouche… (€)<input type="text" name="autres" inputmode="decimal" autocomplete="off" value="${champMontant(saisi.autres)}" placeholder="0"></label>
+<label>Prix de la couturière, pour toute la commande (€)<input type="text" name="confection" inputmode="decimal" autocomplete="off" value="${champMontant(saisi.confection)}" placeholder="${hab != null ? 'Vide = coût habituel, ' + champMontant(hab * k.q) : 'ex. 35'}"></label>
+<label>Étiquette achetée sur le site de Boxtal : son numéro de commande<input type="text" name="boxtal" autocomplete="off" autocapitalize="characters" maxlength="200" value="${echap(main.map(x => x.id).join(' '))}" placeholder="ex. 2440000000MONR4IA8FR"></label>
+<p class="m" style="margin:0">Le prix est lu chez Boxtal. Laissez vide pour une étiquette créée depuis l’atelier ou par le client : elle est comptée seule.</p>
+<label>Autres frais : envoi sans Boxtal, fournitures, retouche… (€)<input type="text" name="autres" inputmode="decimal" autocomplete="off" value="${champMontant(saisi.autres)}" placeholder="0"></label>
 <button class="sec">Enregistrer les coûts</button></form></details></div>`;
 }
 
@@ -192,9 +234,9 @@ export function pageComptes(comptes, depenses, reglages, periode, qui, message, 
   const cache = `<input type="hidden" name="p" value="${echap(periode)}">`;
 
   const rappels = [
-    b.sansCout ? `${pluriel(b.sansCout, 'commande')} sans coût de confection : le bénéfice affiché est trop élevé. Indiquez vos <a href="#reglages">coûts habituels par pièce</a>, ou le coût réel sur chaque commande.` : '',
+    b.sansCout ? `${pluriel(b.sansCout, 'commande')} sans prix de couturière : le bénéfice affiché est trop élevé. Indiquez vos <a href="#reglages">coûts habituels par pièce</a>, ou le coût réel sur chaque commande.` : '',
     b.aRembourser ? `${pluriel(b.aRembourser, 'commande annulée').replace('commande annulées', 'commandes annulées')} sans remboursement enregistré : l’argent est encore compté ici.` : '',
-    b.stripeEstime ? `Frais Stripe estimés pour ${pluriel(b.stripeEstime, 'commande')} : les vrais montants arrivent chaque matin, ou avec « Actualiser depuis Stripe ».` : ''
+    b.stripeEstime ? `Frais Stripe estimés pour ${pluriel(b.stripeEstime, 'commande')} : les vrais montants arrivent dans l’heure, ou avec « Actualiser depuis Stripe ».` : ''
   ].filter(Boolean);
 
   const ligne = (nom, val, cls = '') => `<dt${cls}>${nom}</dt><dd${cls}>${val}</dd>`;
@@ -202,7 +244,7 @@ export function pageComptes(comptes, depenses, reglages, periode, qui, message, 
 ${ligne('Ventes encaissées', euros(b.ventes))}${ligne('Remboursements', moins(b.rembourse))}
 ${ligne('<b>Chiffre d’affaires</b>', `<b>${euros(b.ca)}</b>`, ' class="total"')}
 ${reglages.tva ? ligne(`TVA à reverser (${reglages.tva} %)`, moins(b.tva)) : ''}
-${ligne('Confection et fournitures', moins(b.confection))}${ligne('Étiquettes d’envoi (Boxtal)', moins(b.envois))}${ligne('Frais Stripe', moins(b.stripe))}
+${ligne('Couturière', moins(b.confection))}${ligne('Étiquettes d’envoi (Boxtal)', moins(b.envois))}${ligne('Frais Stripe', moins(b.stripe))}
 ${b.autres ? ligne('Autres frais sur les commandes', moins(b.autres)) : ''}${ligne('Autres dépenses', moins(b.depensesTotal))}
 ${ligne('<b>Bénéfice</b>', `<b${couleur(b.benefice)}>${signe(b.benefice)}</b>`, ' class="total"')}</dl>
 <p class="m" style="margin:0">Avant impôts et cotisations.${reglages.tva ? ' Montants hors TVA après la ligne TVA.' : ' Sans TVA : si la société la facture, changez-le dans les réglages.'}</p></div>`;
@@ -229,7 +271,7 @@ ${cmds.map(c => `<tr><td><a href="/atelier/commande?c=${encodeURIComponent(c.ses
 
   const carteDepenses = `<div class="carte" id="depenses"><h2>Autres dépenses</h2>
 ${b.depenses.length ? `<div class="tableau"><table><tbody>${b.depenses.map(d => `<tr><td>${echap(d.l || CATEGORIES[d.c] || 'Dépense')}<br><span class="m">${echap(dateCourte(d.d))} · ${echap(CATEGORIES[d.c] || 'Autre')}</span></td><td class="n">${euros(d.m)}</td>
-<td class="n"><form method="post" action="/atelier/comptes/supprimer" onsubmit="return confirm('Supprimer cette dépense ?')">${cache}<input type="hidden" name="cle" value="${echap(d.cle)}"><button class="mini" aria-label="Supprimer ${echap(d.l || CATEGORIES[d.c] || 'la dépense')}">Supprimer</button></form></td></tr>`).join('')}</tbody></table></div>` : '<p class="m" style="margin:0">Rien de saisi sur cette période. Publicité, machine, cartons… Pas les étiquettes Boxtal ni les frais Stripe : ils sont déjà comptés. Pas non plus les tissus déjà inclus dans le coût par pièce.</p>'}
+<td class="n"><form method="post" action="/atelier/comptes/supprimer" onsubmit="return confirm('Supprimer cette dépense ?')">${cache}<input type="hidden" name="cle" value="${echap(d.cle)}"><button class="mini" aria-label="Supprimer ${echap(d.l || CATEGORIES[d.c] || 'la dépense')}">Supprimer</button></form></td></tr>`).join('')}</tbody></table></div>` : '<p class="m" style="margin:0">Rien de saisi sur cette période. Publicité, machine, cartons… Pas les étiquettes Boxtal ni les frais Stripe : ils sont déjà comptés. Pas non plus la couturière, comptée sur chaque commande.</p>'}
 <details${message || b.depenses.length ? '' : ' open'}><summary class="lien-resume">Ajouter une dépense</summary><form method="post" action="/atelier/comptes/depense" style="margin-top:12px">${cache}
 <label>Montant (€${reglages.tva ? ', hors TVA' : ''})<input type="text" name="montant" inputmode="decimal" required autocomplete="off" placeholder="ex. 45,90"></label>
 <label>Quoi<input type="text" name="libelle" maxlength="100" autocomplete="off" placeholder="ex. Cartons et papier de soie"></label>
@@ -239,7 +281,7 @@ ${b.depenses.length ? `<div class="tableau"><table><tbody>${b.depenses.map(d => 
 
   const actuels = reglages.couts.length ? reglages.couts[reglages.couts.length - 1].valeurs : {};
   const carteReglages = `<details class="carte" id="reglages"${reglages.couts.length ? '' : ' open'}><summary>Réglages : coûts habituels et TVA</summary><form method="post" action="/atelier/comptes/reglages">${cache}
-<p class="m" style="margin:0">Ce que vous coûte une pièce en moyenne : couturière ou artisan, tissu, rembourrage, carton. Appliqué à chaque commande tant que vous n’y indiquez pas un coût précis.</p>
+<p class="m" style="margin:0">Le prix habituel de la couturière (ou de l’artisan) par pièce. Appliqué à chaque commande tant que vous n’y indiquez pas un coût précis.</p>
 <div class="deux">${Object.entries(NOMS).map(([k, v]) => `<label>${echap(v)} (€ par pièce)<input type="text" name="cout_${k}" inputmode="decimal" autocomplete="off" value="${champMontant(actuels[k])}" placeholder="non renseigné"></label>`).join('')}</div>
 ${reglages.couts.length ? '<label class="case"><input type="checkbox" name="passe" value="oui"> Appliquer aussi aux commandes déjà passées (sinon, à partir d’aujourd’hui)</label>' : ''}
 <label>TVA<select name="tva"><option value="0"${reglages.tva ? '' : ' selected'}>Pas de TVA facturée (franchise en base)</option><option value="20"${reglages.tva ? ' selected' : ''}>TVA à 20 % incluse dans les prix</option></select></label>
@@ -258,7 +300,7 @@ ${rappels.length ? `<div class="carte rappels"><h2>À savoir</h2><ul>${rappels.m
 <div class="grille"><div class="colonne">${detail}${parObjet}</div><div class="colonne">${travail}${carteDepenses}</div></div>
 ${parMois}${parCommande}${carteReglages}
 <div class="carte outil"><p><b>Pour le comptable</b><br><span class="m">Commandes et dépenses de la période, à ouvrir dans Excel.</span></p><a class="bouton sec" href="/atelier/comptes/export?p=${p}">Télécharger le tableau</a></div>
-<div class="carte outil"><p><b>Frais et remboursements Stripe</b><br><span class="m">Relevés chaque matin. À utiliser après un remboursement fait dans Stripe.</span></p><form method="post" action="/atelier/comptes/stripe">${cache}<button class="sec">Actualiser depuis Stripe</button></form></div>`, qui);
+<div class="carte outil"><p><b>Frais et remboursements Stripe</b><br><span class="m">Relevés chaque heure. À utiliser après un remboursement fait dans Stripe.</span></p><form method="post" action="/atelier/comptes/stripe">${cache}<button class="sec">Actualiser depuis Stripe</button></form></div>`, qui);
 }
 
 /* Tableau pour Excel (français : point-virgule, virgule décimale). */
@@ -267,11 +309,11 @@ export function exportCsv(comptes, depenses, periode) {
   const n = c => (c / 100).toFixed(2).replace('.', ',');
   // Un texte saisi par un client ne doit jamais devenir une formule dans Excel.
   const t = s => { s = String(s == null ? '' : s).replace(/[\r\n\t]+/g, ' '); return '"' + (/^\s*[=+\-@]/.test(s) ? "'" + s : s).replace(/"/g, '""') + '"'; };
-  const lignes = [['Type', 'Date', 'Numéro', 'Libellé', 'Client', 'État', 'Livrée le', 'Encaissé', 'Remboursé', 'TVA', 'Frais Stripe', 'Envois', 'Confection', 'Autres frais', 'Dépense', 'Bénéfice', 'Remarque'].map(t).join(';')];
+  const lignes = [['Type', 'Date', 'Numéro', 'Libellé', 'Client', 'État', 'Livrée le', 'Encaissé', 'Remboursé', 'TVA', 'Frais Stripe', 'Envois', 'Couturière', 'Autres frais', 'Dépense', 'Bénéfice', 'Remarque'].map(t).join(';')];
   for (const c of [...b.commandes].sort((x, y) => String(x.d).localeCompare(String(y.d))))
     lignes.push([t('Commande'), t(c.jour), t(c.n), t((NOMS[c.o] || 'Souvenir') + (c.q > 1 ? ' × ' + c.q : '')), t(c.nom), t((ETAPES[c.e] || {}).client || c.e), t(c.lv ? jourParis(c.lv) : ''),
       n(c.total), n(c.rembourse), n(c.tva), n(c.stripe), n(c.envois), n(c.confection), n(c.autres), '', n(c.benefice),
-      t([c.stripeEstime ? 'frais Stripe estimés' : '', c.source === 'manquant' ? 'coût de confection non renseigné' : c.source === 'habituel' ? 'coût de confection habituel' : ''].filter(Boolean).join(', '))].join(';'));
+      t([c.stripeEstime ? 'frais Stripe estimés' : '', c.source === 'manquant' ? 'prix de la couturière non renseigné' : c.source === 'habituel' ? 'prix habituel de la couturière' : ''].filter(Boolean).join(', '))].join(';'));
   for (const d of [...b.depenses].reverse()) lignes.push([t('Dépense'), t(d.d), '', t(d.l || CATEGORIES[d.c]), '', t(CATEGORIES[d.c] || 'Autre'), '', '', '', '', '', '', '', '', n(d.m), n(-d.m), ''].join(';'));
   return '\ufeff' + lignes.join('\r\n') + '\r\n';
 }
@@ -298,7 +340,9 @@ export async function route(req, env, url, { qui, stripe, pageHtml, redirection 
     if (!c) return redirection('/atelier');
     const retour = `/atelier/commande?c=${encodeURIComponent(c.session)}`;
     try {
-      c.couts = { confection: lireMontant(f.confection, 'Le coût de confection'), autres: lireMontant(f.autres, 'Le montant des autres frais'), date: new Date().toISOString(), par: qui };
+      const main = f.boxtal === undefined ? c.boxtalMain : await lireBoxtalMain(env, c, f.boxtal);
+      if (main) c.boxtalMain = main;
+      c.couts = { confection: lireMontant(f.confection, 'Le prix de la couturière'), autres: lireMontant(f.autres, 'Le montant des autres frais'), date: new Date().toISOString(), par: qui };
       await ecrire(env, c);
       return redirection(retour + '&ok=' + encodeURIComponent('Coûts enregistrés.'));
     } catch (e) { return redirection(retour + '&err=' + encodeURIComponent(e.message)); }

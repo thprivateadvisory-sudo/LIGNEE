@@ -344,7 +344,8 @@ export default {
     // L'un après l'autre : les deux tâches modifient les fiches de commande.
     ctx.waitUntil((async () => {
       await commandes.tacheHoraire(env).then(n => n && console.log('colis relevés', n)).catch(e => console.error('colis', e.message));
-      if (matin && env.AVIS && env.STRIPE_SECRET_KEY) await releverStripe(env, stripe, 180).then(n => console.log('relevé Stripe', n)).catch(e => console.error('relevé Stripe', e.message));
+      // Vrais frais Stripe : commandes récentes chaque heure, six mois en arrière chaque matin (remboursements).
+      if (env.AVIS && env.STRIPE_SECRET_KEY) await releverStripe(env, stripe, matin ? 180 : 30).then(n => console.log('relevé Stripe', n)).catch(e => console.error('relevé Stripe', e.message));
     })());
     if (matin)
       ctx.waitUntil(inviter(env).then(r => console.log('invitations avis', r.envoyees)).catch(e => console.error('invitations avis', e.message)));
