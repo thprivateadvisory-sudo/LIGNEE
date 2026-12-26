@@ -37,7 +37,7 @@ import { prenom, euros, commande, lienSuivi, DELAIS, ADRESSE_ENVOI, EMBALLAGE, R
 import { gabarit, p, surtitre, titre, bouton, signature, echap, envoyerMail, NOMS, lienAvis } from './avis.js';
 import * as etiquette from './etiquette.js';
 import { memeJeton } from './espace.js';
-import { modelesPour, boutonModele, aCompleter } from './modeles.js';
+import { modelesPour, boutonModele, avecColis, aCompleter } from './modeles.js';
 
 const SITE = 'https://maison-lignee.fr';
 const API = 'https://lignee-paiement.muddy-fog-dddb.workers.dev';
@@ -398,14 +398,36 @@ export function mailClient(c, type, e = {}) {
 }
 
 /* E-mail écrit depuis « Écrire au client » : objet et message tels que relus par l'atelier, photos, un bouton. */
-export function mailCourrier(c, { modele, objet, message, photos }) {
+const nomTransporteur = x => x && x.transporteur && x.transporteur !== 'autre' ? (TRANSPORTEURS[x.transporteur] || [x.transporteur])[0] : '';
+/* Encart du colis : transporteur, numéro et gros bouton « Suivre le colis ». */
+const encartColis = x => {
+  const sans = "font-family:Inter,'Helvetica Neue',Helvetica,Arial,sans-serif;", nom = nomTransporteur(x);
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:10px 0 26px;background:#F5F1E8;border:1px solid #D9D0BE;border-radius:6px;"><tr><td align="center" style="padding:26px 22px;">
+<p style="margin:0 0 6px;${sans}font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#7D6431;">Votre colis${nom ? ' · ' + echap(nom) : ''}</p>
+${x.numero ? `<p style="margin:0 0 4px;${sans}font-size:13px;color:#5B6472;">Numéro de suivi</p><p style="margin:0;${sans}font-size:20px;line-height:28px;font-weight:600;letter-spacing:1px;color:#1B2A41;word-break:break-all;">${echap(x.numero)}</p>` : ''}
+${x.lien ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:18px auto 0;"><tr><td style="background:#1B2A41;border-radius:999px;"><a href="${echap(x.lien)}" style="display:inline-block;padding:14px 34px;${sans}font-size:15px;font-weight:600;color:#F5F1E8;text-decoration:none;border-radius:999px;">Suivre le colis</a></td></tr></table>` : ''}
+</td></tr></table>`;
+};
+/* Transporteur, numéro et lien saisis dans l'atelier. Le lien se fait seul pour les transporteurs connus. */
+function lireColis(champs) {
+  const transporteur = Object.prototype.hasOwnProperty.call(TRANSPORTEURS, champs.transporteur) ? champs.transporteur : 'autre';
+  const numero = propre(champs.suivi, 60).replace(/\s+/g, '');
+  let lien = transporteur === 'autre' ? propre(champs.lien, 400) : '';
+  if (numero && !/^[A-Za-z0-9-]{4,60}$/.test(numero)) throw new Error('E-mail non envoyé : le numéro de suivi ne doit contenir que des lettres et des chiffres.');
+  if (lien && !/^https:\/\/[^\s"<>]+$/.test(lien)) throw new Error('E-mail non envoyé : le lien de suivi doit commencer par https://');
+  if (!lien && numero) lien = TRANSPORTEURS[transporteur][1](numero);
+  return numero || lien ? { transporteur, numero, lien } : null;
+}
+
+export function mailCourrier(c, { modele, objet, message, photos, colis }) {
   const [lien, libelle] = boutonModele(c, modele);
   const paragraphes = message.split(/\n{2,}/).map(t => p(echap(t).replace(/https:\/\/[^\s<]+[^\s<.,;:!?)]/g, u => `<a href="${u}" style="color:#1B2A41;">${u}</a>`).replace(/\n/g, '<br>'))).join('');
   return {
     to: [c.email], subject: `${objet} · ${c.numero} · Lignée`,
     html: gabarit(objet + ' · Lignée', message.replace(/^Bonjour[^\n]*\n+/, '').replace(/\s+/g, ' ').slice(0, 110),
-      surtitre('La maison Lignée') + titre(echap(objet)) + paragraphes + photosHtml(c, photos) + bouton(echap(lien), echap(libelle)) + pied(c)),
-    text: [message, '', ...((photos || []).length ? [`Photos : ${lienSuivi(c.session)}`, ''] : []), `${libelle} : ${lien}`, '',
+      surtitre('La maison Lignée') + titre(echap(objet)) + paragraphes + (colis ? encartColis(colis) : '') + photosHtml(c, photos) +
+      (colis ? p(`<a href="${echap(lien)}" style="color:#1B2A41;">Voir ma commande et les photos de l’atelier</a>`) : bouton(echap(lien), echap(libelle))) + pied(c)),
+    text: [message, '', ...(colis ? [`Votre colis${nomTransporteur(colis) ? ' · ' + nomTransporteur(colis) : ''}`, ...(colis.numero ? [`Numéro de suivi : ${colis.numero}`] : []), ...(colis.lien ? [`Suivre le colis : ${colis.lien}`] : []), ''] : []), ...((photos || []).length ? [`Photos : ${lienSuivi(c.session)}`, ''] : []), `${libelle} : ${lien}`, '',
       `Commande ${c.numero}. Une question ? Répondez simplement à cet e-mail.`, '', 'Avec toute notre attention,', 'La maison Lignée', `${SITE} · ${REPONSE}`].join('\n'),
     tag: 'courrier'
   };
@@ -898,6 +920,9 @@ details.carte:not([open]){gap:0}
 .connexion-logo img{width:190px;height:auto}
 .connexion-logo p{margin:8px 0 0;font-size:12px;letter-spacing:.32em;text-transform:uppercase;color:var(--or-t)}
 main:has(.connexion-logo){max-width:480px;justify-items:stretch}
+fieldset.colis{border:1px solid var(--or);border-radius:8px;padding:14px;margin:0;display:grid;gap:12px;min-width:0}
+fieldset.colis legend{font-weight:600;font-size:14px;padding:0 6px;color:var(--or-t)}
+fieldset.colis [hidden],fieldset.colis[hidden]{display:none}
 .liens{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:14px}
 `;
 function page(titrePage, corps, qui) {
@@ -984,14 +1009,22 @@ function carteCourrier(c) {
   if (!c.email) return '';
   const { liste, defaut } = modelesPour(c);
   const d = liste.find(x => x.cle === defaut);
+  const auto = c.envoi && c.envoi.statut !== 'annulee' ? { transporteur: c.envoi.transporteur, numero: (c.envoi.suivi || {}).numero, lien: (c.envoi.suivi || {}).lien } : null;
+  const x0 = c.expedition || auto || { transporteur: c.livraison === 'domicile' ? 'colissimo' : 'mondialrelay' };
   return `<details class="carte" id="ecrire"><summary>Écrire au client (modèles d’e-mails)</summary><form method="post" action="/atelier/action" enctype="multipart/form-data" data-photos data-courrier>
 <input type="hidden" name="c" value="${echap(c.session)}"><input type="hidden" name="action" value="courrier">
-<label>Modèle<select name="modele">${liste.map(x => `<option value="${x.cle}" data-objet="${echap(x.objet)}" data-texte="${echap(x.texte)}" data-aide="${echap(x.aide)}"${x.cle === defaut ? ' selected' : ''}>${echap(x.nom)}</option>`).join('')}</select></label>
+<label>Modèle<select name="modele">${liste.map(x => `<option value="${x.cle}" data-objet="${echap(x.objet)}" data-texte="${echap(x.texte)}" data-aide="${echap(x.aide)}" data-colis="${x.colis ? 1 : ''}"${x.cle === defaut ? ' selected' : ''}>${echap(x.nom)}</option>`).join('')}</select></label>
 <p class="m aide-modele" style="margin:0"${d.aide ? '' : ' hidden'}>${echap(d.aide)}</p>
+<fieldset class="colis"${d.colis ? '' : ' hidden disabled'}><legend>Suivi du colis</legend>
+<label>Transporteur<select name="transporteur">${Object.entries(TRANSPORTEURS).map(([k, v]) => `<option value="${k}"${k === x0.transporteur ? ' selected' : ''}>${echap(v[0])}</option>`).join('')}</select></label>
+<label>Numéro de suivi<input type="text" name="suivi" autocomplete="off" autocapitalize="characters" maxlength="60" pattern="[A-Za-z0-9 \\-]{4,60}" title="Des lettres et des chiffres seulement" value="${echap(x0.numero || '')}" placeholder="Collez le numéro ici"></label>
+<label class="lien-colis">Lien de suivi<input type="text" name="lien" inputmode="url" autocapitalize="off" pattern="https://.+" title="Le lien commence par https://" value="${echap(x0.transporteur === 'autre' ? x0.lien || '' : '')}" placeholder="https://…"></label>
+<p class="m" style="margin:0">L’e-mail affiche le numéro et un bouton « Suivre le colis ».</p>
+${['payee', 'recus', 'proposition', 'confection'].includes(c.etape) ? '<label class="case marquer"><input type="checkbox" name="marquer" value="oui" checked> Marquer aussi la commande « Expédiée »</label>' : ''}</fieldset>
 <label>Objet<input type="text" name="objet" required maxlength="120" autocomplete="off" value="${echap(d.objet)}"></label>
 <label>Message, à modifier comme vous voulez<textarea name="message" required maxlength="3000" style="min-height:260px">${echap(d.texte)}</textarea></label>
 <div class="photo-champ"><label class="bouton sec ajout-photo"><input type="file" name="photo" accept="image/*" multiple>Ajouter des photos</label><span class="m">Facultatif, 6 au plus.</span><div class="apercu"></div></div>
-<p class="m" style="margin:0">Envoyé à <b>${echap(c.email)}</b>, avec la signature de la maison. Le message s’affiche aussi sur sa page de suivi. L’étape de la commande ne change pas.</p>
+<p class="m" style="margin:0">Envoyé à <b>${echap(c.email)}</b>, avec la signature de la maison. Le message s’affiche aussi sur sa page de suivi.</p>
 <button>Envoyer l’e-mail</button></form></details>`;
 }
 
@@ -1133,13 +1166,19 @@ document.querySelectorAll('form[data-photos]').forEach(function(f){
 /* Écrire au client : le modèle choisi remplit l'objet et le message (demande avant d'effacer un texte modifié). */
 document.querySelectorAll('form[data-courrier]').forEach(function(f){
   var s=f.elements.modele,o=f.elements.objet,t=f.elements.message,a=f.querySelector('.aide-modele'),avant=s.value;
+  var z=f.querySelector('.colis'),tr=f.elements.transporteur,li=f.querySelector('.lien-colis'),ma=f.querySelector('.marquer');
+  var colis=function(){var oui=!!op(s.value).dataset.colis;z.hidden=z.disabled=!oui;li.hidden=f.elements.lien.disabled=tr.value!=='autre';if(ma)ma.hidden=f.elements.marquer.disabled=s.value!=='envoye';};
   var op=function(v){return [].slice.call(s.options).filter(function(x){return x.value===v;})[0];};
+  tr.addEventListener('change',colis);colis();
+  f.querySelector('button:not([type=button])').addEventListener('click',function(ev){
+    if(s.value==='envoye'&&!f.elements.suivi.value.trim()&&!(tr.value==='autre'&&f.elements.lien.value.trim())&&!confirm('Aucun numéro de suivi : envoyer quand même ?'))ev.preventDefault();
+  });
   var verif=function(){[o,t].forEach(function(z){var k=z.value.match(/\\[[^\\]\\n]{1,60}\\]/);z.setCustomValidity(k?'À compléter avant l’envoi : '+k[0]:'');});};
   o.addEventListener('input',verif);t.addEventListener('input',verif);verif();
   s.addEventListener('change',function(){
     var x=op(avant),n=op(s.value);
     if((o.value!==x.dataset.objet||t.value!==x.dataset.texte)&&!confirm('Remplacer votre texte par ce modèle ?')){s.value=avant;return;}
-    avant=s.value;o.value=n.dataset.objet;t.value=n.dataset.texte;a.textContent=n.dataset.aide;a.hidden=!n.dataset.aide;verif();
+    avant=s.value;o.value=n.dataset.objet;t.value=n.dataset.texte;a.textContent=n.dataset.aide;a.hidden=!n.dataset.aide;verif();colis();
   });
 });
 </script>`, qui);
@@ -1160,6 +1199,7 @@ export async function actionAtelier(env, ctx, stripe, c, champs, photos, qui) {
     if (trou) throw new Error(`E-mail non envoyé : complétez d’abord ${trou} dans le message.`);
     if (!env.RESEND_API_KEY) throw new Error('E-mail non envoyé : clé Resend absente.');
   }
+  const colis = action === 'courrier' && avecColis(champs.modele) ? lireColis(champs) : null;
   const ids = [];
   for (const ph of photos.slice(0, 6)) { const id = await enregistrerPhoto(env, c.session, ph); if (id) ids.push(id); }
   const entree = { par: qui, texte: message, photos: ids, mail: prevenir };
@@ -1216,12 +1256,16 @@ export async function actionAtelier(env, ctx, stripe, c, champs, photos, qui) {
     passer(c, null, { type: 'nouvelles', ...entree }); mail = 'nouvelles'; retour = 'Nouvelles envoyées.';
   } else if (action === 'courrier') {
     // L'e-mail part d'abord : s'il échoue, rien n'est noté dans l'historique. La clé (contenu + rang) évite le doublon d'un double clic.
-    const empreinte = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode([objet, message, ids.length].join('\n'))))].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('');
+    const empreinte = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode([objet, message, ids.length, JSON.stringify(colis)].join('\n'))))].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('');
     try {
-      await envoyerMail(env, mailCourrier(c, { modele: champs.modele, objet, message, photos: ids }), `courrier-${c.session}-${c.journal.length}-${empreinte}`);
+      await envoyerMail(env, mailCourrier(c, { modele: champs.modele, objet, message, photos: ids, colis }), `courrier-${c.session}-${c.journal.length}-${empreinte}`);
     } catch (e) { throw new Error('E-mail non envoyé (' + e.message.slice(0, 120) + ').'); }
-    passer(c, null, { type: 'courrier', par: qui, titre: objet, texte: message, photos: ids, mail: true });
-    retour = `E-mail « ${objet} » envoyé à ${c.email}.`;
+    if (colis) c.expedition = { ...(c.expedition || {}), ...colis, date: (c.expedition && c.expedition.date) || new Date().toISOString() };
+    const expedier = champs.modele === 'envoye' && champs.marquer === 'oui' && ['payee', 'recus', 'proposition', 'confection'].includes(c.etape);
+    if (expedier && !c.expedition) c.expedition = { transporteur: 'autre', numero: '', lien: '', date: new Date().toISOString() };
+    const ligneColis = colis && colis.numero ? `\n\nSuivi du colis : ${[nomTransporteur(colis), colis.numero].filter(Boolean).join(' · ')}` : '';
+    passer(c, expedier ? 'expediee' : null, { ...(expedier ? {} : { type: 'courrier' }), par: qui, titre: objet, texte: message + ligneColis, photos: ids, mail: true });
+    retour = `E-mail « ${objet} » envoyé à ${c.email}${colis && colis.numero ? ' avec le suivi ' + colis.numero : ''}.${expedier ? ' La commande est marquée expédiée.' : ''}`;
   } else if (action === 'expedier') {
     exiger(['confection', 'proposition'], 'Expédiée');
     const tr = TRANSPORTEURS[champs.transporteur] ? champs.transporteur : 'autre';
