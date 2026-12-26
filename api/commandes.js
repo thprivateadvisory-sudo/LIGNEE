@@ -250,9 +250,12 @@ function vueRetour(c, env) {
 }
 
 export function vueClient(c, env) {
+  // Mentions internes (ajout depuis Stripe, étape corrigée) : jamais montrées au client.
+  const texteClient = t => /^Étape corrigée dans l’atelier/.test(t) ? '' : t.replace(/ \(ajoutée depuis Stripe[^)]*\)/, '');
+  const dateDe = e => e.etape === 'payee' && /^Commande payée/.test(e.texte || '') ? c.date : e.date;
   const journal = c.journal.filter(e => e.type !== 'note').map(e => ({
-    date: e.date, etape: e.etape || null, type: e.type, par: e.par,
-    titre: e.titre || '', texte: e.texte || '',
+    date: dateDe(e), etape: e.etape || null, type: e.type, par: e.par,
+    titre: e.titre || '', texte: texteClient(e.texte || ''),
     photos: (e.photos || []).map(id => lienPhoto(c.session, id))
   }));
   const derniereProposition = [...c.journal].reverse().find(e => e.etape === 'proposition');
@@ -260,7 +263,7 @@ export function vueClient(c, env) {
     numero: c.numero, objet: c.objet, objetNom: c.objetNom, quantite: c.quantite, options: c.options,
     choix: c.choix, lignes: c.lignes, livraison: c.livraison, total: c.total, date: c.date,
     prenom: prenom(c.nom), etape: c.etape, depuis: c.depuis,
-    etapes: PARCOURS.map(e => ({ cle: e, nom: ETAPES[e].client, date: (c.journal.find(j => j.etape === e) || {}).date || null })),
+    etapes: PARCOURS.map(e => ({ cle: e, nom: ETAPES[e].client, date: e === 'payee' ? c.date : (c.journal.find(j => j.etape === e) || {}).date || null })),
     etapeFrise: SUR_FRISE(c.etape),
     avecVetements: AVEC_VETEMENTS(c.objet),
     termine: c.termine || null,
@@ -419,8 +422,8 @@ function lireColis(champs) {
   return numero || lien ? { transporteur, numero, lien } : null;
 }
 
-export function mailCourrier(c, { modele, objet, message, photos, colis }) {
-  const [lien, libelle] = boutonModele(c, modele);
+export function mailCourrier(c, { modele, objet, message, photos, colis, boxtal }) {
+  const [lien, libelle] = boutonModele(c, modele, boxtal);
   const paragraphes = message.split(/\n{2,}/).map(t => p(echap(t).replace(/https:\/\/[^\s<]+[^\s<.,;:!?)]/g, u => `<a href="${u}" style="color:#1B2A41;">${u}</a>`).replace(/\n/g, '<br>'))).join('');
   return {
     to: [c.email], subject: `${objet} · ${c.numero} · Lignée`,
@@ -1000,31 +1003,32 @@ function formAction(c, action, libelle, opts = {}) {
 ${opts.avant || ''}
 ${opts.message === false ? '' : `<label>${echap(opts.labelMessage || 'Message au client (facultatif)')}<textarea name="message" ${opts.requis ? 'required' : ''} placeholder="${echap(opts.placeholder || '')}"></textarea></label>`}
 ${opts.photos === false ? '' : `<div class="photo-champ"><label class="bouton sec ajout-photo"><input type="file" name="photo" accept="image/*" multiple>Ajouter des photos</label><span class="m">Facultatif, 6 au plus. Prises au téléphone, elles sont allégées automatiquement.</span><div class="apercu"></div></div>`}
-${opts.prevenir === false ? '' : `<label class="case"><input type="checkbox" name="prevenir" value="oui" checked> Envoyer l'e-mail au client</label>`}
+${opts.prevenir === false ? '' : `<label class="case"><input type="checkbox" name="prevenir" value="oui"${opts.dejaPrevenu ? '' : ' checked'}> Envoyer l'e-mail au client${opts.dejaPrevenu ? ' (déjà prévenu : laissez décoché)' : ''}</label>`}
 <button${opts.danger ? ' class="danger"' : ''}>${echap(libelle)}</button></form>`;
 }
 
 /* « Écrire au client » : un modèle remplit l'objet et le message, à relire et modifier avant l'envoi. */
-function carteCourrier(c) {
+function carteCourrier(c, config) {
   if (!c.email) return '';
-  const { liste, defaut } = modelesPour(c);
+  const { liste, defaut } = modelesPour(c, config.active);
+  const effet = v => v ? `La commande passera en « ${ETAPES[v].client} » : sa page de suivi dira la même chose que l’e-mail.` : '';
   const d = liste.find(x => x.cle === defaut);
   const auto = c.envoi && c.envoi.statut !== 'annulee' ? { transporteur: c.envoi.transporteur, numero: (c.envoi.suivi || {}).numero, lien: (c.envoi.suivi || {}).lien } : null;
   const x0 = c.expedition || auto || { transporteur: c.livraison === 'domicile' ? 'colissimo' : 'mondialrelay' };
   return `<details class="carte" id="ecrire"><summary>Écrire au client (modèles d’e-mails)</summary><form method="post" action="/atelier/action" enctype="multipart/form-data" data-photos data-courrier>
 <input type="hidden" name="c" value="${echap(c.session)}"><input type="hidden" name="action" value="courrier">
-<label>Modèle<select name="modele">${liste.map(x => `<option value="${x.cle}" data-objet="${echap(x.objet)}" data-texte="${echap(x.texte)}" data-aide="${echap(x.aide)}" data-colis="${x.colis ? 1 : ''}"${x.cle === defaut ? ' selected' : ''}>${echap(x.nom)}</option>`).join('')}</select></label>
+<label>Modèle<select name="modele">${liste.map(x => `<option value="${x.cle}" data-objet="${echap(x.objet)}" data-texte="${echap(x.texte)}" data-aide="${echap(x.aide)}" data-effet="${echap(effet(x.vers))}" data-colis="${x.colis ? 1 : ''}"${x.cle === defaut ? ' selected' : ''}>${echap(x.nom)}</option>`).join('')}</select></label>
 <p class="m aide-modele" style="margin:0"${d.aide ? '' : ' hidden'}>${echap(d.aide)}</p>
 <fieldset class="colis"${d.colis ? '' : ' hidden disabled'}><legend>Suivi du colis</legend>
 <label>Transporteur<select name="transporteur">${Object.entries(TRANSPORTEURS).map(([k, v]) => `<option value="${k}"${k === x0.transporteur ? ' selected' : ''}>${echap(v[0])}</option>`).join('')}</select></label>
 <label>Numéro de suivi<input type="text" name="suivi" autocomplete="off" autocapitalize="characters" maxlength="60" pattern="[A-Za-z0-9 \\-]{4,60}" title="Des lettres et des chiffres seulement" value="${echap(x0.numero || '')}" placeholder="Collez le numéro ici"></label>
 <label class="lien-colis">Lien de suivi<input type="text" name="lien" inputmode="url" autocapitalize="off" pattern="https://.+" title="Le lien commence par https://" value="${echap(x0.transporteur === 'autre' ? x0.lien || '' : '')}" placeholder="https://…"></label>
-<p class="m" style="margin:0">L’e-mail affiche le numéro et un bouton « Suivre le colis ».</p>
-${['payee', 'recus', 'proposition', 'confection'].includes(c.etape) ? '<label class="case marquer"><input type="checkbox" name="marquer" value="oui" checked> Marquer aussi la commande « Expédiée »</label>' : ''}</fieldset>
+<p class="m" style="margin:0">L’e-mail affiche le numéro et un bouton « Suivre le colis ».</p></fieldset>
 <label>Objet<input type="text" name="objet" required maxlength="120" autocomplete="off" value="${echap(d.objet)}"></label>
 <label>Message, à modifier comme vous voulez<textarea name="message" required maxlength="3000" style="min-height:260px">${echap(d.texte)}</textarea></label>
 <div class="photo-champ"><label class="bouton sec ajout-photo"><input type="file" name="photo" accept="image/*" multiple>Ajouter des photos</label><span class="m">Facultatif, 6 au plus.</span><div class="apercu"></div></div>
 <p class="m" style="margin:0">Envoyé à <b>${echap(c.email)}</b>, avec la signature de la maison. Le message s’affiche aussi sur sa page de suivi.</p>
+<p class="msg effet"${d.vers ? '' : ' hidden'}>${echap(effet(d.vers))}</p>
 <button>Envoyer l’e-mail</button></form></details>`;
 }
 
@@ -1077,6 +1081,7 @@ export function pageCommande(c, qui, message, erreur, config = { active: false, 
   const envoiActif = c.envoi && c.envoi.statut !== 'annulee';
   if (['payee', 'recus'].includes(c.etape)) actions.push(formAction(c, 'recus', vet ? 'Vêtements reçus : démarrer la confection' : 'Démarrer la confection', { or: true,
     aide: vet ? 'Le client reçoit « Nous avons bien reçu ses vêtements » avec vos photos, et la commande passe en confection.' + (dest ? '' : ' Il lui est aussi demandé où recevoir son souvenir.') : 'Le client est prévenu que la confection commence.',
+    dejaPrevenu: c.journal.some(e => e.type === 'courrier' && /bien reçu vos vêtements/.test(e.titre || '')),
     placeholder: 'Le pull bleu et la chemise à carreaux sont bien arrivés, en parfait état.' }));
   if (['confection', 'proposition'].includes(c.etape) && !envoiActif) {
     const sans = !config.active;
@@ -1106,7 +1111,7 @@ ${x.statut === 'prete' ? `<a class="bouton" href="${lienRetourAtelier(c.session)
       aide: envoiActif ? 'Seulement si le transporteur ne le signale pas. Le client peut aussi le confirmer depuis sa page.' : 'Le client peut aussi le confirmer lui-même depuis sa page. L’invitation à donner son avis part quelques jours après.' });
     actions.push(envoiActif ? `<details class="carte"><summary>Marquer livrée à la main</summary>${f.replace('class="carte" data-photos', 'data-photos')}</details>` : f);
   }
-  actions.push(carteCourrier(c));
+  actions.push(carteCourrier(c, config));
   if (ANNULABLE_ATELIER.includes(c.etape)) actions.push(`<details class="carte"><summary>Annuler la commande</summary>${formAction(c, 'annuler', 'Annuler la commande', {
     danger: true, photos: false, titre: 'Annuler',
     avant: `<label class="case"><input type="checkbox" name="rembourser" value="oui" checked> Rembourser intégralement (${euros(c.total)}) par Stripe</label><label class="case"><input type="checkbox" name="confirmer" value="oui" required> Je confirme l’annulation</label>`,
@@ -1166,8 +1171,8 @@ document.querySelectorAll('form[data-photos]').forEach(function(f){
 /* Écrire au client : le modèle choisi remplit l'objet et le message (demande avant d'effacer un texte modifié). */
 document.querySelectorAll('form[data-courrier]').forEach(function(f){
   var s=f.elements.modele,o=f.elements.objet,t=f.elements.message,a=f.querySelector('.aide-modele'),avant=s.value;
-  var z=f.querySelector('.colis'),tr=f.elements.transporteur,li=f.querySelector('.lien-colis'),ma=f.querySelector('.marquer');
-  var colis=function(){var oui=!!op(s.value).dataset.colis;z.hidden=z.disabled=!oui;li.hidden=f.elements.lien.disabled=tr.value!=='autre';if(ma)ma.hidden=f.elements.marquer.disabled=s.value!=='envoye';};
+  var z=f.querySelector('.colis'),tr=f.elements.transporteur,li=f.querySelector('.lien-colis'),ef=f.querySelector('.effet');
+  var colis=function(){var oui=!!op(s.value).dataset.colis;z.hidden=z.disabled=!oui;li.hidden=f.elements.lien.disabled=tr.value!=='autre';var v=op(s.value).dataset.effet;ef.textContent=v;ef.hidden=!v;};
   var op=function(v){return [].slice.call(s.options).filter(function(x){return x.value===v;})[0];};
   tr.addEventListener('change',colis);colis();
   f.querySelector('button:not([type=button])').addEventListener('click',function(ev){
@@ -1199,7 +1204,11 @@ export async function actionAtelier(env, ctx, stripe, c, champs, photos, qui) {
     if (trou) throw new Error(`E-mail non envoyé : complétez d’abord ${trou} dans le message.`);
     if (!env.RESEND_API_KEY) throw new Error('E-mail non envoyé : clé Resend absente.');
   }
-  const colis = action === 'courrier' && avecColis(champs.modele) ? lireColis(champs) : null;
+  const boxtal = etiquette.configuree(env);
+  // Modèle choisi, tel que proposé à l'étape actuelle : une page restée ouverte n'envoie pas un message dépassé.
+  const modele = action === 'courrier' ? modelesPour(c, boxtal).liste.find(x => x.cle === champs.modele) : null;
+  if (action === 'courrier' && !modele) throw new Error(`E-mail non envoyé : la commande est maintenant à l’étape « ${ETAPES[c.etape].client} », ce modèle ne convient plus.`);
+  const colis = modele && avecColis(champs.modele) ? lireColis(champs) : null;
   const ids = [];
   for (const ph of photos.slice(0, 6)) { const id = await enregistrerPhoto(env, c.session, ph); if (id) ids.push(id); }
   const entree = { par: qui, texte: message, photos: ids, mail: prevenir };
@@ -1258,14 +1267,18 @@ export async function actionAtelier(env, ctx, stripe, c, champs, photos, qui) {
     // L'e-mail part d'abord : s'il échoue, rien n'est noté dans l'historique. La clé (contenu + rang) évite le doublon d'un double clic.
     const empreinte = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode([objet, message, ids.length, JSON.stringify(colis)].join('\n'))))].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('');
     try {
-      await envoyerMail(env, mailCourrier(c, { modele: champs.modele, objet, message, photos: ids, colis }), `courrier-${c.session}-${c.journal.length}-${empreinte}`);
+      await envoyerMail(env, mailCourrier(c, { modele: champs.modele, objet, message, photos: ids, colis, boxtal }), `courrier-${c.session}-${c.journal.length}-${empreinte}`);
     } catch (e) { throw new Error('E-mail non envoyé (' + e.message.slice(0, 120) + ').'); }
     if (colis) c.expedition = { ...(c.expedition || {}), ...colis, date: (c.expedition && c.expedition.date) || new Date().toISOString() };
-    const expedier = champs.modele === 'envoye' && champs.marquer === 'oui' && ['payee', 'recus', 'proposition', 'confection'].includes(c.etape);
-    if (expedier && !c.expedition) c.expedition = { transporteur: 'autre', numero: '', lien: '', date: new Date().toISOString() };
+    if (modele.vers === 'expediee' && !c.expedition) c.expedition = { transporteur: 'autre', numero: '', lien: '', date: new Date().toISOString() };
     const ligneColis = colis && colis.numero ? `\n\nSuivi du colis : ${[nomTransporteur(colis), colis.numero].filter(Boolean).join(' · ')}` : '';
-    passer(c, expedier ? 'expediee' : null, { ...(expedier ? {} : { type: 'courrier' }), par: qui, titre: objet, texte: message + ligneColis, photos: ids, mail: true });
-    retour = `E-mail « ${objet} » envoyé à ${c.email}${colis && colis.numero ? ' avec le suivi ' + colis.numero : ''}.${expedier ? ' La commande est marquée expédiée.' : ''}`;
+    const note = { par: qui, titre: objet, texte: message + ligneColis, photos: ids, mail: true };
+    if (modele.vers === 'confection') {
+      // Même parcours que le bouton « Vêtements reçus » : reçus, puis confection.
+      passer(c, c.etape === 'payee' ? 'recus' : null, { type: 'courrier', ...note });
+      passer(c, 'confection', { par: 'systeme', texte: 'La confection commence.' });
+    } else passer(c, modele.vers || null, { ...(modele.vers ? {} : { type: 'courrier' }), ...note });
+    retour = `E-mail « ${objet} » envoyé à ${c.email}${colis && colis.numero ? ' avec le suivi ' + colis.numero : ''}.${modele.vers ? ` La commande est passée en « ${ETAPES[modele.vers].client} ».` : ''}`;
   } else if (action === 'expedier') {
     exiger(['confection', 'proposition'], 'Expédiée');
     const tr = TRANSPORTEURS[champs.transporteur] ? champs.transporteur : 'autre';
