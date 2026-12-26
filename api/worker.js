@@ -11,6 +11,7 @@
    Suivi des commandes et atelier (api/commandes.js) : chaque commande payée est enregistrée et suit ses étapes
    (vêtements reçus, proposition validée par le client, confection, expédition, livraison) ; e-mail au client à
    chaque étape, page client suivi.html (GET /suivi), atelier privé de Lignée sur /atelier.
+   Comptes de l'atelier (api/comptes.js) : chiffre d'affaires, dépenses et bénéfice sur /atelier/comptes ; relevé Stripe chaque matin.
 
    Espace du groupe (api/espace.js) : GET /espace/ventes (paiements encaissés) et GET /espace/paniers (tous les passages en caisse, clients Stripe), GET /espace/atelier (commandes en cours), réservés à l'Espace Financière Rose (secret ESPACE_TOKEN),
    pour tenir à jour le chiffre d'affaires de Lignée et de Foyo dans son tableau de bord.
@@ -22,6 +23,7 @@
 import { commande, envoyer } from './mail.js';
 import * as avis from './avis.js';
 import * as commandes from './commandes.js';
+import { releverStripe } from './comptes.js';
 import { configuree as etiquetteConfiguree } from './etiquette.js';
 import * as espace from './espace.js';
 
@@ -336,10 +338,15 @@ export async function confirmer(env, id) {
 }
 
 export default {
-  // Chaque heure : étiquettes prépayées et colis en route ; à 8 h UTC, invitations à donner son avis.
+  // Chaque heure : étiquettes prépayées et colis en route ; à 8 h UTC, relevé Stripe et invitations à donner son avis.
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(commandes.tacheHoraire(env).then(n => n && console.log('colis relevés', n)).catch(e => console.error('colis', e.message)));
-    if (new Date(event.scheduledTime || Date.now()).getUTCHours() === 8)
+    const matin = new Date(event.scheduledTime || Date.now()).getUTCHours() === 8;
+    // L'un après l'autre : les deux tâches modifient les fiches de commande.
+    ctx.waitUntil((async () => {
+      await commandes.tacheHoraire(env).then(n => n && console.log('colis relevés', n)).catch(e => console.error('colis', e.message));
+      if (matin && env.AVIS && env.STRIPE_SECRET_KEY) await releverStripe(env, stripe, 180).then(n => console.log('relevé Stripe', n)).catch(e => console.error('relevé Stripe', e.message));
+    })());
+    if (matin)
       ctx.waitUntil(inviter(env).then(r => console.log('invitations avis', r.envoyees)).catch(e => console.error('invitations avis', e.message)));
   },
   async fetch(req, env, ctx) {
