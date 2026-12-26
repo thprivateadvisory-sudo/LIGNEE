@@ -21,6 +21,7 @@
 
    Côté Lignée (pages /atelier servies par le Worker) : liste des commandes par étape, fiche de commande,
    un bouton par action (vêtements reçus, proposition, nouvelles, expédition…), photos, notes privées.
+   « Écrire au client » : modèles d'e-mails modifiables avant l'envoi (api/modeles.js), à toutes les étapes.
    Connexion sans mot de passe : un lien valable 15 minutes est envoyé aux adresses de ATELIER.
 
    Stockage : Cloudflare KV (même espace que les avis, liaison AVIS). Clés :
@@ -36,6 +37,7 @@ import { prenom, euros, commande, lienSuivi, DELAIS, ADRESSE_ENVOI, EMBALLAGE, R
 import { gabarit, p, surtitre, titre, bouton, signature, echap, envoyerMail, NOMS, lienAvis } from './avis.js';
 import * as etiquette from './etiquette.js';
 import { memeJeton } from './espace.js';
+import { modelesPour, boutonModele, aCompleter } from './modeles.js';
 
 const SITE = 'https://maison-lignee.fr';
 const API = 'https://lignee-paiement.muddy-fog-dddb.workers.dev';
@@ -393,6 +395,20 @@ export function mailClient(c, type, e = {}) {
   } else throw new Error('E-mail inconnu : ' + type);
   texte.push('', `Commande ${c.numero}. Une question ? Répondez simplement à cet e-mail.`, '', 'Avec toute notre attention,', 'La maison Lignée', `${SITE} · ${REPONSE}`);
   return { to: [c.email], subject: `${sujet} · ${c.numero} · Lignée`, html: gabarit(sujet + ' · Lignée', pre, corps), text: texte.join('\n'), tag: 'suivi_' + type };
+}
+
+/* E-mail écrit depuis « Écrire au client » : objet et message tels que relus par l'atelier, photos, un bouton. */
+export function mailCourrier(c, { modele, objet, message, photos }) {
+  const [lien, libelle] = boutonModele(c, modele);
+  const paragraphes = message.split(/\n{2,}/).map(t => p(echap(t).replace(/https:\/\/[^\s<]+[^\s<.,;:!?)]/g, u => `<a href="${u}" style="color:#1B2A41;">${u}</a>`).replace(/\n/g, '<br>'))).join('');
+  return {
+    to: [c.email], subject: `${objet} · ${c.numero} · Lignée`,
+    html: gabarit(objet + ' · Lignée', message.replace(/^Bonjour[^\n]*\n+/, '').replace(/\s+/g, ' ').slice(0, 110),
+      surtitre('La maison Lignée') + titre(echap(objet)) + paragraphes + photosHtml(c, photos) + bouton(echap(lien), echap(libelle)) + pied(c)),
+    text: [message, '', ...((photos || []).length ? [`Photos : ${lienSuivi(c.session)}`, ''] : []), `${libelle} : ${lien}`, '',
+      `Commande ${c.numero}. Une question ? Répondez simplement à cet e-mail.`, '', 'Avec toute notre attention,', 'La maison Lignée', `${SITE} · ${REPONSE}`].join('\n'),
+    tag: 'courrier'
+  };
 }
 
 /* ---------- E-mails à l'atelier ---------- */
@@ -963,6 +979,22 @@ ${opts.prevenir === false ? '' : `<label class="case"><input type="checkbox" nam
 <button${opts.danger ? ' class="danger"' : ''}>${echap(libelle)}</button></form>`;
 }
 
+/* « Écrire au client » : un modèle remplit l'objet et le message, à relire et modifier avant l'envoi. */
+function carteCourrier(c) {
+  if (!c.email) return '';
+  const { liste, defaut } = modelesPour(c);
+  const d = liste.find(x => x.cle === defaut);
+  return `<details class="carte" id="ecrire"><summary>Écrire au client (modèles d’e-mails)</summary><form method="post" action="/atelier/action" enctype="multipart/form-data" data-photos data-courrier>
+<input type="hidden" name="c" value="${echap(c.session)}"><input type="hidden" name="action" value="courrier">
+<label>Modèle<select name="modele">${liste.map(x => `<option value="${x.cle}" data-objet="${echap(x.objet)}" data-texte="${echap(x.texte)}" data-aide="${echap(x.aide)}"${x.cle === defaut ? ' selected' : ''}>${echap(x.nom)}</option>`).join('')}</select></label>
+<p class="m aide-modele" style="margin:0"${d.aide ? '' : ' hidden'}>${echap(d.aide)}</p>
+<label>Objet<input type="text" name="objet" required maxlength="120" autocomplete="off" value="${echap(d.objet)}"></label>
+<label>Message, à modifier comme vous voulez<textarea name="message" required maxlength="3000" style="min-height:260px">${echap(d.texte)}</textarea></label>
+<div class="photo-champ"><label class="bouton sec ajout-photo"><input type="file" name="photo" accept="image/*" multiple>Ajouter des photos</label><span class="m">Facultatif, 6 au plus.</span><div class="apercu"></div></div>
+<p class="m" style="margin:0">Envoyé à <b>${echap(c.email)}</b>, avec la signature de la maison. Le message s’affiche aussi sur sa page de suivi. L’étape de la commande ne change pas.</p>
+<button>Envoyer l’e-mail</button></form></details>`;
+}
+
 function carteEtiquette(c, config) {
   const e = c.etiquette;
   if (!e && !config.active) return `<div class="carte"><h2>Étiquette prépayée</h2><p class="m" style="margin:0">Non configurée (il manque : ${echap(config.manque.join(', '))}). Le client voit « nous vous écrivons avec l’adresse ».</p></div>`;
@@ -1041,6 +1073,7 @@ ${x.statut === 'prete' ? `<a class="bouton" href="${lienRetourAtelier(c.session)
       aide: envoiActif ? 'Seulement si le transporteur ne le signale pas. Le client peut aussi le confirmer depuis sa page.' : 'Le client peut aussi le confirmer lui-même depuis sa page. L’invitation à donner son avis part quelques jours après.' });
     actions.push(envoiActif ? `<details class="carte"><summary>Marquer livrée à la main</summary>${f.replace('class="carte" data-photos', 'data-photos')}</details>` : f);
   }
+  actions.push(carteCourrier(c));
   if (ANNULABLE_ATELIER.includes(c.etape)) actions.push(`<details class="carte"><summary>Annuler la commande</summary>${formAction(c, 'annuler', 'Annuler la commande', {
     danger: true, photos: false, titre: 'Annuler',
     avant: `<label class="case"><input type="checkbox" name="rembourser" value="oui" checked> Rembourser intégralement (${euros(c.total)}) par Stripe</label><label class="case"><input type="checkbox" name="confirmer" value="oui" required> Je confirme l’annulation</label>`,
@@ -1097,6 +1130,18 @@ document.querySelectorAll('form[data-photos]').forEach(function(f){
   });
   f.addEventListener('submit',function(){if(f.querySelector('input[name=photo_data]'))champ.disabled=true;});
 });
+/* Écrire au client : le modèle choisi remplit l'objet et le message (demande avant d'effacer un texte modifié). */
+document.querySelectorAll('form[data-courrier]').forEach(function(f){
+  var s=f.elements.modele,o=f.elements.objet,t=f.elements.message,a=f.querySelector('.aide-modele'),avant=s.value;
+  var op=function(v){return [].slice.call(s.options).filter(function(x){return x.value===v;})[0];};
+  var verif=function(){[o,t].forEach(function(z){var k=z.value.match(/\\[[^\\]\\n]{1,60}\\]/);z.setCustomValidity(k?'À compléter avant l’envoi : '+k[0]:'');});};
+  o.addEventListener('input',verif);t.addEventListener('input',verif);verif();
+  s.addEventListener('change',function(){
+    var x=op(avant),n=op(s.value);
+    if((o.value!==x.dataset.objet||t.value!==x.dataset.texte)&&!confirm('Remplacer votre texte par ce modèle ?')){s.value=avant;return;}
+    avant=s.value;o.value=n.dataset.objet;t.value=n.dataset.texte;a.textContent=n.dataset.aide;a.hidden=!n.dataset.aide;verif();
+  });
+});
 </script>`, qui);
 }
 
@@ -1106,6 +1151,15 @@ export async function actionAtelier(env, ctx, stripe, c, champs, photos, qui) {
   const action = champs.action;
   const message = propre(champs.message, 3000);
   const prevenir = champs.prevenir === 'oui';
+  // Contrôles avant d'enregistrer les photos : un e-mail incomplet ne laisse rien derrière lui.
+  const objet = propre(champs.objet, 120).replace(/\n+/g, ' ');
+  if (action === 'courrier') {
+    if (!c.email) throw new Error('Cette commande n’a pas d’adresse e-mail.');
+    if (!objet || !message) throw new Error('L’objet et le message sont obligatoires.');
+    const trou = aCompleter(objet) || aCompleter(message);
+    if (trou) throw new Error(`E-mail non envoyé : complétez d’abord ${trou} dans le message.`);
+    if (!env.RESEND_API_KEY) throw new Error('E-mail non envoyé : clé Resend absente.');
+  }
   const ids = [];
   for (const ph of photos.slice(0, 6)) { const id = await enregistrerPhoto(env, c.session, ph); if (id) ids.push(id); }
   const entree = { par: qui, texte: message, photos: ids, mail: prevenir };
@@ -1160,6 +1214,14 @@ export async function actionAtelier(env, ctx, stripe, c, champs, photos, qui) {
     exiger(['recus', 'proposition', 'confection'], 'Nouvelles');
     if (!message && !ids.length) throw new Error('Ajoutez un message ou une photo.');
     passer(c, null, { type: 'nouvelles', ...entree }); mail = 'nouvelles'; retour = 'Nouvelles envoyées.';
+  } else if (action === 'courrier') {
+    // L'e-mail part d'abord : s'il échoue, rien n'est noté dans l'historique. La clé (contenu + rang) évite le doublon d'un double clic.
+    const empreinte = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode([objet, message, ids.length].join('\n'))))].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('');
+    try {
+      await envoyerMail(env, mailCourrier(c, { modele: champs.modele, objet, message, photos: ids }), `courrier-${c.session}-${c.journal.length}-${empreinte}`);
+    } catch (e) { throw new Error('E-mail non envoyé (' + e.message.slice(0, 120) + ').'); }
+    passer(c, null, { type: 'courrier', par: qui, titre: objet, texte: message, photos: ids, mail: true });
+    retour = `E-mail « ${objet} » envoyé à ${c.email}.`;
   } else if (action === 'expedier') {
     exiger(['confection', 'proposition'], 'Expédiée');
     const tr = TRANSPORTEURS[champs.transporteur] ? champs.transporteur : 'autre';
