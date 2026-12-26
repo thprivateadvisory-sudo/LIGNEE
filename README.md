@@ -191,6 +191,15 @@ Chaque commande payée est enregistrée automatiquement (webhook Stripe) et suit
 
 Invitation à donner son avis : pour une commande suivie, elle part 4 jours après la réception confirmée (ou 10 jours après l'expédition), et non plus 30 jours après le paiement.
 
+- **Marquer livrée** : bouton sur la liste (commandes expédiées) et sur la fiche, avec la date réelle ; « Remis en main propre » si le souvenir n'est pas passé par un transporteur. La fiche affiche alors « Travail terminé ». Avec une étiquette Boxtal, la livraison se marque seule.
+
+**Comptes** (`/atelier/comptes`, onglet « Comptes ») : chiffre d'affaires, dépenses, bénéfice, commandes livrées, par mois, par an, par souvenir et par commande, avec export pour Excel.
+- Comptés seuls : ventes, remboursements et vrais frais Stripe (relevé chaque matin, ou bouton « Actualiser depuis Stripe »), étiquettes Boxtal.
+- **À saisir** : le coût habituel par pièce (Réglages, en bas de page), le coût réel d'une commande si besoin (sur sa fiche), les autres dépenses (publicité, matériel…). Sans coût de confection, la page prévient que le bénéfice est surestimé.
+- TVA : « pas de TVA » par défaut, à changer dans les réglages si la société la facture. Bénéfice avant impôts et cotisations. Tout ce qui touche une commande compte au mois de son paiement.
+- Réservés à `contact@maison-lignee.fr` et au président via l'Espace : une adresse ajoutée pour la couturière voit les commandes et leur prix, sans les coûts ni le bénéfice.
+- Fichier : `api/comptes.js` (clés KV `dep:` et `compta:reglages`).
+
 Fichiers : `api/commandes.js` (données, e-mails, atelier), routes dans `api/worker.js`, `suivi.html` et `js/suivi.js`. Stockage : même espace Cloudflare KV que les avis (clés `cmd:`, `photo:`). Aucun nouveau secret.
 
 ## Étiquette d'envoi prépayée (Boxtal, Mondial Relay)

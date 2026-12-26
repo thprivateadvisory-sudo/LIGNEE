@@ -24,6 +24,8 @@
    « Écrire au client » : modèles d'e-mails modifiables avant l'envoi (api/modeles.js), à toutes les étapes.
    Connexion sans mot de passe : un lien valable 15 minutes est envoyé aux adresses de ATELIER.
 
+   Comptes (chiffre d'affaires, dépenses, bénéfice) : /atelier/comptes, voir api/comptes.js. Réservés à la direction.
+
    Stockage : Cloudflare KV (même espace que les avis, liaison AVIS). Clés :
      cmd:<session Stripe>         la commande (résumé dans les métadonnées de la clé, pour la liste)
      photo:<session>:<id>         une photo (JPEG), servie par GET /suivi/photo
@@ -37,6 +39,7 @@ import { prenom, euros, commande, lienSuivi, DELAIS, ADRESSE_ENVOI, EMBALLAGE, R
 import { gabarit, p, surtitre, titre, bouton, signature, echap, envoyerMail, NOMS, lienAvis } from './avis.js';
 import * as etiquette from './etiquette.js';
 import { memeJeton } from './espace.js';
+import * as comptes from './comptes.js';
 import { modelesPour, boutonModele, avecColis, aCompleter } from './modeles.js';
 
 const SITE = 'https://maison-lignee.fr';
@@ -48,6 +51,9 @@ const API = 'https://lignee-paiement.muddy-fog-dddb.workers.dev';
 export const ATELIER = ['contact@maison-lignee.fr'];
 const adressesAtelier = env => [...ATELIER, ...String((env && env.ATELIER_EMAILS) || '').split(',')]
   .map(a => a.trim().toLowerCase()).filter(Boolean);
+
+/* Qui voit les comptes : l'adresse principale de l'atelier et le président (via l'Espace du groupe). */
+const estDirection = moi => !!moi && (moi.espace === true || moi.email === ATELIER[0]);
 
 const ID_SESSION = /^cs_(live|test)_[A-Za-z0-9]+$/;
 const JOUR = 86400000;
@@ -91,12 +97,15 @@ const jours = d => Math.floor((Date.now() - new Date(d).getTime()) / JOUR);
 export const cle = id => 'cmd:' + id;
 
 /* Résumé gardé dans les métadonnées de la clé KV : la liste de l'atelier se lit sans ouvrir chaque commande. */
-function resume(c) {
+export function resume(c) {
   const fr = frais(c);
   return { n: c.numero, e: c.etape, o: c.objet, q: c.quantite, nom: String(c.nom || c.email || '').slice(0, 60), d: c.date, m: c.depuis, t: c.total, x: c.expedition ? c.expedition.date : '',
     l: c.etiquette && c.etiquette.statut !== 'annulee' && !c.etiquette.arrivee ? 1 : 0,
     r: c.envoi && c.envoi.statut !== 'annulee' && !c.envoi.fini ? 1 : 0,
-    f: fr.cout, s: fr.paye, k: fr.complet ? 1 : 0 };
+    f: fr.cout, s: fr.paye, k: fr.complet ? 1 : 0,
+    // Comptes : z version, fs frais Stripe réels, rb remboursé, cc confection saisie, ca autres frais, lv livrée le.
+    z: 1, fs: c.stripe && c.stripe.frais != null ? c.stripe.frais : null, rb: Math.max((c.stripe && c.stripe.rembourse) || 0, (c.remboursement && c.remboursement.montant) || 0),
+    cc: c.couts && c.couts.confection != null ? c.couts.confection : null, ca: (c.couts && c.couts.autres) || 0, lv: c.etape === 'livree' ? c.livreeLe || c.depuis : '' };
 }
 
 /* Frais d'envoi d'une commande, en centimes : coût Boxtal HT (aller + retour) et part payée par le client. */
@@ -175,7 +184,7 @@ export async function lister(env) {
 /* Passe à une étape et l'inscrit au journal. */
 function passer(c, etape, entree) {
   const maintenant = new Date().toISOString();
-  if (etape && etape !== c.etape) { c.etape = etape; c.depuis = maintenant; }
+  if (etape && etape !== c.etape) { c.etape = etape; c.depuis = maintenant; delete c.livreeLe; }
   c.journal.push({ date: maintenant, ...(etape ? { type: 'etape', etape } : {}), ...entree });
   return c;
 }
@@ -842,7 +851,7 @@ h2{font:500 21px/1.2 var(--serif);margin:0}
 /* Formulaires : 16 px pour que l'iPhone ne zoome pas en tapant */
 form{display:grid;gap:12px;margin:0}
 label{display:grid;gap:6px;font-size:14px;font-weight:500}
-input[type=text],input[type=email],input[type=file],textarea,select{font:inherit;font-size:16px;font-weight:400;width:100%;max-width:100%;border:1px solid #CFC5B1;border-radius:8px;padding:11px 12px;background:var(--ivoire);color:var(--nuit)}
+input[type=text],input[type=email],input[type=date],input[type=file],textarea,select{font:inherit;font-size:16px;font-weight:400;width:100%;max-width:100%;border:1px solid #CFC5B1;border-radius:8px;padding:11px 12px;background:var(--ivoire);color:var(--nuit)}
 input[type=file]{padding:9px;background:var(--blanc)}
 textarea{min-height:110px;resize:vertical}
 input:focus,textarea:focus,select:focus{outline:2px solid var(--or);outline-offset:1px;border-color:var(--or)}
@@ -924,8 +933,43 @@ fieldset.colis{border:1px solid var(--or);border-radius:8px;padding:14px;margin:
 fieldset.colis legend{font-weight:600;font-size:14px;padding:0 6px;color:var(--or-t)}
 fieldset.colis [hidden],fieldset.colis[hidden]{display:none}
 .liens{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:14px}
+/* Comptes */
+.sections{display:flex;gap:22px;border-bottom:1px solid var(--ligne)}
+.sections a{padding:6px 0 10px;text-decoration:none;font-weight:600;color:var(--ardoise);border-bottom:3px solid transparent;margin-bottom:-1px}
+.sections a.actif{color:var(--nuit);border-color:var(--or)}
+.chiffres{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 18px;text-decoration:none;color:var(--nuit)}
+.chiffres.quatre{grid-template-columns:repeat(4,minmax(0,1fr))}
+.chiffres>div{display:flex;flex-direction:column;justify-content:space-between;gap:4px;min-width:0}
+.chiffres b{font:500 28px/1.1 var(--serif);white-space:nowrap}
+.lien-chiffres:hover{border-color:var(--or)}
+@media(max-width:640px){.chiffres.quatre{grid-template-columns:repeat(2,minmax(0,1fr))}.chiffres:not(.quatre){grid-template-columns:repeat(2,minmax(0,1fr))}.chiffres:not(.quatre)>div:last-child{grid-column:1/-1;flex-direction:row;align-items:baseline;justify-content:space-between}.chiffres b{font-size:25px}}
+.neg{color:var(--rouge)}
+dl.compte{grid-template-columns:minmax(0,1fr) auto;gap:9px 14px}
+dl.compte dt{font-size:14px}
+dl.compte dd{text-align:right;white-space:nowrap}
+dl.compte .total{border-top:1px solid var(--ligne);padding-top:9px;color:var(--nuit)}
+.rappels{border-left:3px solid var(--or)}
+.rappels ul{margin:0;padding-left:18px;display:grid;gap:6px;font-size:14px}
+.tableau{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{font-size:12px;font-weight:500;color:var(--ardoise);text-align:left;white-space:nowrap}
+th,td{padding:9px 12px 9px 0;border-bottom:1px solid var(--ligne);vertical-align:top}
+tr>:last-child{padding-right:0}
+tbody tr:last-child td{border-bottom:0}
+td.n,th.n{text-align:right;white-space:nowrap}
+tr.ici td{font-weight:600}
+@media(max-width:640px){.large{display:none}}
+.carte button.mini{width:auto;min-height:0;padding:5px 10px;font-size:12px;font-weight:500;background:transparent;color:var(--rouge);border-color:#E2B9AF}
+.lien-resume{cursor:pointer;font-weight:600;font-size:14px;padding:4px 0}
+.deux{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));align-items:end}
+.rapide{margin-top:6px}
+.rapide button{min-height:40px;padding:8px 18px;font-size:14px}
+@media(max-width:640px){.rapide button{width:100%}}
+.fini{background:#E7EFE5;border-color:#BBD2B7}
 `;
-function page(titrePage, corps, qui) {
+/* Onglets Commandes / Comptes, affichés à la direction seulement. */
+export const navigation = ici => `<nav class="sections" aria-label="Atelier">${[['commandes', '/atelier', 'Commandes'], ['comptes', '/atelier/comptes', 'Comptes']].map(([k, u, n]) => `<a href="${u}"${k === ici ? ' class="actif" aria-current="page"' : ''}>${n}</a>`).join('')}</nav>`;
+export function page(titrePage, corps, qui) {
   return `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#1B2A41">
 <link rel="icon" type="image/png" sizes="32x32" href="${SITE}/images/favicon-32.png"><link rel="apple-touch-icon" href="${SITE}/images/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Atelier Lignée"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -976,11 +1020,11 @@ export function pageListe(liste, onglet, qui, message, config = { active: false,
 <span class="num">${echap(r.n)}</span><span class="badge${al ? ' alerte' : r.e === 'livree' ? ' ok' : r.e === 'annulee' ? '' : ' nuit'}">${echap((ETAPES[r.e] || {}).atelier || r.e)}</span>
 <span class="quoi">${echap(NOMS[r.o] || 'Souvenir')}${r.q > 1 ? ' × ' + r.q : ''} <span class="m" style="font-family:inherit">· ${euros(r.t)}</span></span>
 <span class="qui2">${echap(r.nom || '—')}</span>
-<span class="quand"><span>${echap(new Date(r.d).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short' }))}</span><span>·</span><span class="${al ? 'rouge' : ''}">${j === 0 ? 'aujourd’hui dans cette étape' : `depuis ${j} jour${j > 1 ? 's' : ''}`}${al ? ' · à surveiller' : ''}</span></span>
-</a></li>`;
+<span class="quand"><span>${echap(new Date(r.d).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short' }))}</span><span>·</span><span class="${al ? 'rouge' : ''}">${r.e === 'livree' && r.lv ? 'livrée le ' + echap(dateFr(r.lv)) : j === 0 ? 'aujourd’hui dans cette étape' : `depuis ${j} jour${j > 1 ? 's' : ''}`}${al ? ' · à surveiller' : ''}</span></span>
+</a>${r.e === 'expediee' ? `<form class="rapide" method="post" action="/atelier/action" enctype="multipart/form-data" onsubmit="return confirm('Marquer la commande ${echap(r.n)} comme livrée ?')"><input type="hidden" name="c" value="${echap(r.session)}"><input type="hidden" name="action" value="livrer"><button class="sec">Marquer livrée</button></form>` : ''}</li>`;
   }).join('');
   const titreVide = onglet === 'encours' ? 'Aucune commande en cours.' : 'Aucune commande ici.';
-  return page('Commandes', `<div class="entete-liste"><h1>Commandes</h1>${alertes ? `<span class="badge alerte">${alertes} à surveiller</span>` : ''}</div>
+  return page('Commandes', `${config.mois ? navigation('commandes') + comptes.bandeauMois(config.mois) : ''}<div class="entete-liste"><h1>Commandes</h1>${alertes ? `<span class="badge alerte">${alertes} à surveiller</span>` : ''}</div>
 ${message ? `<p class="msg">${echap(message)}</p>` : ''}
 <nav class="onglets" aria-label="Étapes">${ONGLETS.filter(([k]) => ['encours', 'toutes'].includes(k) || compte(k)).map(([k, n]) => `<a href="/atelier?vue=${k}" class="${k === onglet ? 'actif' : ''}"${k === onglet ? ' aria-current="page"' : ''}>${echap(n)}<b>${compte(k)}</b></a>`).join('')}</nav>
 ${filtre.length ? `<ul class="cmds">${cartes}</ul>` : `<div class="carte vide"><h2>${titreVide}</h2><p class="m" style="margin:0">Les nouvelles commandes payées arrivent ici automatiquement, et vous êtes prévenu par e-mail.</p></div>`}
@@ -1101,10 +1145,12 @@ ${x.statut === 'prete' ? `<a class="bouton" href="${lienRetourAtelier(c.session)
 <label>Numéro de suivi<input type="text" name="suivi" autocomplete="off"></label>
 <label>Lien de suivi (seulement pour « Autre transporteur »)<input type="text" name="lien" placeholder="https://…"></label>`,
     aide: 'Si vous déposez le colis vous-même, sans l’étiquette Boxtal. Le client reçoit le numéro et le lien de suivi.' }).replace('class="carte" data-photos', 'data-photos')}</details>`);
-  if (c.etape === 'expediee') {
-    const f = formAction(c, 'livrer', 'Marquer livrée', { message: false, photos: false, prevenir: false,
-      aide: envoiActif ? 'Seulement si le transporteur ne le signale pas. Le client peut aussi le confirmer depuis sa page.' : 'Le client peut aussi le confirmer lui-même depuis sa page. L’invitation à donner son avis part quelques jours après.' });
-    actions.push(envoiActif ? `<details class="carte"><summary>Marquer livrée à la main</summary>${f.replace('class="carte" data-photos', 'data-photos')}</details>` : f);
+  if (c.etape === 'expediee' || (['confection', 'proposition'].includes(c.etape) && !envoiActif)) {
+    const enRoute = c.etape === 'expediee', aujourdhui = comptes.jourParis();
+    const f = formAction(c, 'livrer', 'Livrée : travail terminé', { or: enRoute && !envoiActif, titre: 'La commande est bien livrée', message: false, photos: false, prevenir: false,
+      avant: `<label>Livrée le<input type="date" name="date" required min="${comptes.jourParis(c.date)}" max="${aujourdhui}" value="${aujourdhui}"></label>`,
+      aide: (envoiActif ? 'Seulement si le transporteur ne le signale pas. ' : enRoute ? 'Le client peut aussi le confirmer lui-même depuis sa page. ' : 'Si vous avez remis le souvenir au client vous-même. ') + 'Aucun e-mail ne part maintenant ; l’invitation à donner son avis suit quelques jours après.' });
+    actions.push(enRoute && !envoiActif ? f : `<details class="carte"><summary>${enRoute ? 'Marquer livrée à la main' : 'Remis en main propre'}</summary>${f.replace('class="carte" data-photos', 'data-photos')}</details>`);
   }
   actions.push(carteCourrier(c));
   if (ANNULABLE_ATELIER.includes(c.etape)) actions.push(`<details class="carte"><summary>Annuler la commande</summary>${formAction(c, 'annuler', 'Annuler la commande', {
@@ -1127,6 +1173,7 @@ ${(e.photos || []).length ? `<div class="photos">${e.photos.map(id => `<a href="
 <div class="titre-fiche"><span class="num">${echap(c.numero)} · ${echap(c.nom || c.email)}</span><h1>${echap(c.objetNom)}${c.quantite > 1 ? ' × ' + c.quantite : ''}</h1>
 <div><span class="badge${c.etape === 'annulee' ? ' alerte' : ' nuit'}">${echap(c.etape === 'payee' ? 'Vêtements attendus' : ETAPES[c.etape].client)}</span> <span class="m">${jEtape === 0 ? 'depuis aujourd’hui' : `depuis ${jEtape} jour${jEtape > 1 ? 's' : ''}`}</span></div></div>
 ${message ? `<p class="${erreur ? 'err' : 'msg'}" role="status">${echap(message)}</p>` : ''}
+${c.etape === 'livree' ? `<div class="carte fini"><h2>✓ Travail terminé</h2><p style="margin:0">Livrée le ${echap(dateFr(c.livreeLe || c.depuis))}. Rien d’autre à faire sur cette commande.</p></div>` : ''}
 ${frise}
 <div class="grille"><div class="colonne">
 <div class="carte"><h2>Commande</h2><dl>
@@ -1145,6 +1192,7 @@ ${c.adresse ? `<dt>Adresse</dt><dd>${echap(c.adresse)}</dd>` : ''}
 </dl><p class="liens" style="margin:0"><a href="${lienSuivi(c.session)}" target="_blank">Voir sa page de suivi ↗</a><a href="https://dashboard.stripe.com/${c.session.startsWith('cs_test_') ? 'test/' : ''}payments/${echap(c.paiement)}" target="_blank">Paiement dans Stripe ↗</a></p></div>
 ${c.etiquette || (AVEC_VETEMENTS(c.objet) && c.etape === 'payee') ? carteEtiquette(c, config) : ''}
 ${carteEnvoi(c, config)}
+${config.reglages ? comptes.carteRentabilite(c, config.reglages) : ''}
 <div class="carte"><h2>Historique</h2><ul class="journal">${journal}</ul></div>
 </div><div class="colonne actions">${!['livree', 'annulee'].includes(c.etape) ? '<h2 class="m" style="font:600 12px/1 Inter,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--or-t);margin:4px 0 -4px">À faire</h2>' : ''}${actions.join('')}</div></div>
 <script>
@@ -1277,8 +1325,14 @@ export async function actionAtelier(env, ctx, stripe, c, champs, photos, qui) {
     passer(c, 'expediee', { ...entree, texte: [`Expédiée${tr !== 'autre' ? ' par ' + TRANSPORTEURS[tr][0] : ''}${numero ? ', suivi ' + numero : ''}.`, message].filter(Boolean).join('\n') });
     mail = 'expediee'; retour = 'Expédition enregistrée.';
   } else if (action === 'livrer') {
-    exiger(['expediee'], 'Livrée');
-    passer(c, 'livree', { par: qui, texte: 'Livraison confirmée par l’atelier.' }); retour = 'Commande marquée livrée.';
+    exiger(['confection', 'proposition', 'expediee'], 'Livrée');
+    const mainPropre = c.etape !== 'expediee';
+    if (mainPropre && c.envoi && c.envoi.statut !== 'annulee') throw new Error('Une étiquette de retour existe : annulez-la d’abord si vous avez remis le souvenir en main propre.');
+    const jour = champs.date || comptes.jourParis();
+    if (!comptes.dateValide(jour) || jour > comptes.jourParis() || jour < comptes.jourParis(c.date)) throw new Error('La date de livraison doit être comprise entre le paiement et aujourd’hui.');
+    passer(c, 'livree', { par: qui, texte: (mainPropre ? 'Souvenir remis en main propre' : 'Livraison confirmée par l’atelier') + (jour === comptes.jourParis() ? '.' : `, le ${dateFr(jour + 'T12:00:00Z')}.`) });
+    c.livreeLe = jour === comptes.jourParis() ? c.depuis : jour + 'T12:00:00.000Z';
+    retour = 'Commande livrée : travail terminé.';
     if (c.envoi) c.envoi.fini = new Date().toISOString();
   } else if (action === 'annuler') {
     exiger(ANNULABLE_ATELIER, 'Annuler');
@@ -1387,14 +1441,23 @@ async function routeAtelier(req, env, ctx, url, outils) {
     if (req.method === 'GET' && url.pathname === '/atelier') return pageHtml(pageConnexion());
     return redirection('/atelier');
   }
-  const qui = moi.email;
+  const qui = moi.email, direction = estDirection(moi);
   if (url.pathname === '/atelier/sortir' && req.method === 'POST') {
     await env.AVIS.delete('atelier:' + lireCookie(req));
     return redirection('/atelier', `${COOKIE}=; Path=/atelier; HttpOnly; Secure; SameSite=Lax; Max-Age=0`);
   }
+  if (url.pathname === '/atelier/couts' || url.pathname === '/atelier/comptes' || url.pathname.startsWith('/atelier/comptes/')) {
+    if (!direction) return pageHtml(page('Réservé', '<p class="err">Les comptes sont réservés à la direction.</p><p><a href="/atelier">← Commandes</a></p>', qui), 403);
+    return comptes.route(req, env, url, { qui, stripe, pageHtml, redirection });
+  }
   if (url.pathname === '/atelier' && req.method === 'GET') {
     const vue = ONGLETS.some(([k]) => k === url.searchParams.get('vue')) ? url.searchParams.get('vue') : 'encours';
-    return pageHtml(pageListe(await lister(env), vue, qui, url.searchParams.get('ok') || '', { active: etiquette.configuree(env), manque: etiquette.manque(env), test: env.BOXTAL_SANDBOX === '1' }));
+    let mois = null;
+    if (direction) {
+      const [cmds, depenses, reglages] = await Promise.all([comptes.commandesComptables(env), comptes.listerDepenses(env), comptes.lireReglages(env)]);
+      mois = comptes.bilan(cmds.map(r => comptes.compteCommande(r, reglages)), depenses, comptes.jourParis().slice(0, 7));
+    }
+    return pageHtml(pageListe(await lister(env), vue, qui, url.searchParams.get('ok') || '', { mois, active: etiquette.configuree(env), manque: etiquette.manque(env), test: env.BOXTAL_SANDBOX === '1' }));
   }
   if (url.pathname === '/atelier/synchro' && req.method === 'POST') {
     const n = await synchroniser(env, stripe);
@@ -1429,7 +1492,7 @@ async function routeAtelier(req, env, ctx, url, outils) {
     const c = await lire(env, url.searchParams.get('c'));
     if (c && c.envoi && etiquette.configuree(env)) await actualiserRetour(env, c).catch(e => console.error('retour', c.numero, e.message));
     if (!c) return pageHtml(page('Introuvable', '<p class="err">Commande introuvable.</p><p><a href="/atelier">← Toutes les commandes</a></p>', qui), 404);
-    return pageHtml(pageCommande(c, qui, url.searchParams.get('ok') || url.searchParams.get('err') || '', !!url.searchParams.get('err'), { active: etiquette.configuree(env), manque: etiquette.manque(env) }));
+    return pageHtml(pageCommande(c, qui, url.searchParams.get('ok') || url.searchParams.get('err') || '', !!url.searchParams.get('err'), { active: etiquette.configuree(env), manque: etiquette.manque(env), reglages: direction ? await comptes.lireReglages(env) : null }));
   }
   if (url.pathname === '/atelier/action' && req.method === 'POST') {
     const form = await req.formData();
