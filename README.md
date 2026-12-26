@@ -194,8 +194,8 @@ Invitation à donner son avis : pour une commande suivie, elle part 4 jours apr�
 - **Marquer livrée** : bouton sur la liste (commandes expédiées) et sur la fiche, avec la date réelle ; « Remis en main propre » si le souvenir n'est pas passé par un transporteur. La fiche affiche alors « Travail terminé ». Avec une étiquette Boxtal, la livraison se marque seule.
 
 **Comptes** (`/atelier/comptes`, onglet « Comptes ») : chiffre d'affaires, dépenses, bénéfice, commandes livrées, par mois, par an, par souvenir et par commande, avec export pour Excel.
-- Comptés seuls : ventes, remboursements et vrais frais Stripe (relevé chaque matin, ou bouton « Actualiser depuis Stripe »), étiquettes Boxtal.
-- **À saisir** : le coût habituel par pièce (Réglages, en bas de page), le coût réel d'une commande si besoin (sur sa fiche), les autres dépenses (publicité, matériel…). Sans coût de confection, la page prévient que le bénéfice est surestimé.
+- Comptés seuls : ventes, remboursements et vrais frais Stripe (relevé chaque heure et à l'ouverture d'une fiche), étiquettes Boxtal créées par l'atelier ou le client. Une étiquette achetée directement sur boxtal.com est comptée en collant son numéro de commande sur la fiche (l'API Boxtal n'a pas de liste des commandes).
+- **À saisir** : le coût habituel par pièce (Réglages, en bas de page), le coût réel d'une commande si besoin (sur sa fiche), les autres dépenses (publicité, matériel…). Le prix de la couturière se saisit à part. S'il manque, la page prévient que le bénéfice est surestimé.
 - TVA : « pas de TVA » par défaut, à changer dans les réglages si la société la facture. Bénéfice avant impôts et cotisations. Tout ce qui touche une commande compte au mois de son paiement.
 - Réservés à `contact@maison-lignee.fr` et au président via l'Espace : une adresse ajoutée pour la couturière voit les commandes et leur prix, sans les coûts ni le bénéfice.
 - Fichier : `api/comptes.js` (clés KV `dep:` et `compta:reglages`).

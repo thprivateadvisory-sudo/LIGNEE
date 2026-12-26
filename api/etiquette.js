@@ -197,6 +197,20 @@ export async function suiviColis(env, id) {
   return { statut: p.status || '', message: p.message || '', numero: p.trackingNumber || '', lien: p.packageTrackingUrl || '', date: p.trackingDateTime || '' };
 }
 
+/* Prix HT facturé d'une commande Boxtal (assurance comprise). Boxtal n'a pas de liste des commandes : il faut son numéro. */
+export async function prixCommande(env, id) {
+  let o;
+  try { o = await boxtal(env, 'GET', `/v3.1/shipping-order/${encodeURIComponent(id)}`); }
+  catch (e) {
+    if (e instanceof ErreurBoxtal && (e.statut === 404 || e.statut === 422)) throw new Error(`Boxtal ne trouve pas la commande ${id}. Vérifiez le numéro, ou saisissez son prix dans « Autres frais ».`);
+    throw e;
+  }
+  if (o && o.status === 'CANCELLED') throw new Error(`La commande Boxtal ${id} est annulée : elle n’est pas comptée.`);
+  const v = x => x && x.value != null && isFinite(Number(x.value)) ? Number(x.value) : null;
+  const prix = v(o && o.deliveryPriceExclTax);
+  return prix == null ? null : Math.round((prix + (v(o.insurancePriceExclTax) || 0)) * 100) / 100;
+}
+
 export async function annulerEtiquette(env, id) {
   return boxtal(env, 'DELETE', `/v3.1/shipping-order/${encodeURIComponent(id)}`);
 }
