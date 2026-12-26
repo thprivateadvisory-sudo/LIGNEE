@@ -1,14 +1,15 @@
 /* Lignée · modèles d'e-mails « Écrire au client » de l'atelier.
 
    Dans la fiche d'une commande, l'atelier choisit un modèle : l'objet et le message se remplissent avec le prénom,
-   le souvenir, le suivi du colis… Tout reste modifiable avant l'envoi. Ces e-mails ne changent pas l'étape de la
-   commande ; ils s'ajoutent à l'historique et à la page de suivi du client.
+   le souvenir, le suivi du colis… Tout reste modifiable avant l'envoi. L'étape de la commande ne change
+   que si la case « Marquer la commande expédiée » est cochée (colis envoyé) ; ils s'ajoutent à l'historique et à la page de suivi du client.
 
    Pour ajouter un modèle : une entrée de plus dans MODELES. Champs :
      nom      libellé dans la liste
      si       (facultatif) commandes pour lesquelles le modèle est proposé
      objet    objet de l'e-mail
      texte    paragraphes du message (« Bonjour … » et la signature sont ajoutés seuls)
+     colis    (facultatif) true : champs transporteur et numéro de suivi, encart « Suivre le colis » dans l'e-mail
      bouton   (facultatif) [lien, libellé] ; par défaut « Suivre ma commande »
      aide     (facultatif) rappel affiché à l'atelier, jamais envoyé
    Un texte entre [crochets] est à compléter : l'e-mail ne part pas tant qu'il en reste. */
@@ -33,7 +34,6 @@ function mots(c) {
     nt: pl ? 'nt' : '', part: pl ? 'partent' : 'part', attend: pl ? 'attendent' : 'attend'
   };
 }
-const suivi = c => (c.expedition && (c.expedition.lien || c.expedition.numero)) ? c.expedition : null;
 const point = c => c.livraison !== 'domicile' && c.destination && c.destination.point || null;
 
 export const MODELES = {
@@ -42,11 +42,9 @@ export const MODELES = {
     objet: (c, m) => `${m.Votre} ${m.a} été envoyé${m.e}`,
     texte: (c, m) => [
       `Bonne nouvelle : ${m.votre} ${m.a} été envoyé${m.e}. ${m.Il} ${m.est} en route vers ${c.livraison === 'domicile' ? 'votre domicile' : point(c) ? 'votre point relais « ' + point(c).nom + ' »' : 'votre point relais'}.`,
-      suivi(c) && c.expedition.numero ? `Votre numéro de suivi : ${c.expedition.numero}` : '',
       `Nous ${m.nt ? 'les ' : 'l’'}avons préparé${m.e} avec beaucoup de soin. Nous espérons qu’${m.il} vous apporter${m.nt ? 'ont' : 'a'} un peu de douceur.`
     ],
-    bouton: c => suivi(c) && c.expedition.lien ? [c.expedition.lien, 'Suivre le colis'] : null,
-    aide: c => c.etape === 'expediee' || c.etape === 'livree' ? '' : 'La commande n’est pas marquée expédiée. Avec l’étiquette Boxtal, le client est prévenu seul au dépôt. Sinon, « Expédier autrement » envoie déjà cet e-mail avec le numéro de suivi : inutile de faire les deux.'
+    colis: true
   },
   relais: {
     nom: 'Colis arrivé au point relais', si: c => c.livraison !== 'domicile',
@@ -55,7 +53,7 @@ export const MODELES = {
       `${m.Votre} ${m.est} bien arrivé${m.e}${point(c) ? ` au point relais « ${point(c).nom} », ${point(c).adresse}` : ' à votre point relais'}.`,
       'Pour retirer votre colis, munissez-vous d’une pièce d’identité et du code de retrait envoyé par le transporteur. Pensez à y passer dans les prochains jours : au-delà du délai de garde, le colis nous est retourné.'
     ],
-    bouton: c => suivi(c) && c.expedition.lien ? [c.expedition.lien, 'Suivre le colis'] : null
+    colis: true
   },
   retardcolis: {
     nom: 'Colis retardé par le transporteur',
@@ -64,7 +62,7 @@ export const MODELES = {
       'Votre colis met plus de temps que prévu à vous parvenir. Nous le suivons de près et nous avons contacté le transporteur.',
       'Vous n’avez rien à faire : nous vous écrivons dès que nous avons du nouveau. Nous sommes désolés pour cette attente.'
     ],
-    bouton: c => suivi(c) && c.expedition.lien ? [c.expedition.lien, 'Suivre le colis'] : null,
+    colis: true,
     aide: () => 'Ce message dit que vous avez contacté le transporteur : faites-le avant, ou modifiez la phrase.'
   },
   attente: {
@@ -152,11 +150,12 @@ export function modelesPour(c) {
   const liste = Object.entries(MODELES).filter(([, x]) => !x.si || x.si(c)).map(([cle, x]) => ({
     cle, nom: x.nom, objet: x.objet(c, m),
     texte: [`Bonjour${pr ? ' ' + pr : ''},`, ...x.texte(c, m)].filter(Boolean).join('\n\n'),
-    aide: x.aide ? x.aide(c) : ''
+    aide: x.aide ? x.aide(c) : '', colis: !!x.colis
   }));
   const defaut = liste.some(x => x.cle === PAR_ETAPE[c.etape]) ? PAR_ETAPE[c.etape] : 'libre';
   return { liste, defaut };
 }
+export const avecColis = cle => Object.prototype.hasOwnProperty.call(MODELES, cle) && !!MODELES[cle].colis;
 export const boutonModele = (c, cle) => {
   const x = Object.prototype.hasOwnProperty.call(MODELES, cle) ? MODELES[cle] : null;
   return (x && x.bouton && x.bouton(c)) || [lienSuivi(c.session), 'Suivre ma commande'];
