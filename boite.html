@@ -844,6 +844,7 @@ button[aria-selected="true"] .nom-f{font-style:italic}
 .achat-detail{margin:0;font-size:.9rem;color:var(--ardoise)}
 .paiement{display:grid;gap:.9rem;padding:1.1rem;border:1px solid var(--ligne);border-radius:8px;background:var(--blanc)}
 .paiement .ou{display:flex;align-items:center;gap:.8rem;font-size:.85rem;color:var(--ardoise);margin:0}
+.paiement .ou[hidden]{display:none}
 .paiement .ou::before,.paiement .ou::after{content:"";flex:1;height:1px;background:var(--ligne)}
 .paiement .champ{display:grid;gap:.35rem}
 .paiement .champ label{font-size:.9rem;font-weight:500}
@@ -878,7 +879,7 @@ button[aria-selected="true"] .nom-f{font-style:italic}
 <main>
 
 <section class="achat" id="commande"><div class="wrap achat-in">
-<figure class="achat-photo"><img src="images/souvenirs/boite.webp" width="800" height="800" alt="Boîte en chêne massif entrouverte sur de vieilles photos, une lettre et une montre" decoding="async" fetchpriority="high"><figcaption class="mention-illu">Photo d'illustration</figcaption></figure>
+<figure class="achat-photo"><img src="images/souvenirs/boite.webp" width="800" height="800" alt="Boîte en chêne massif gravée « Jean Martin, 1938 – 2024 », entrouverte sur de vieilles photos, une lettre et une montre" decoding="async" fetchpriority="high"><figcaption class="mention-illu">Photo d'illustration</figcaption></figure>
 <div class="achat-info">
 <nav class="ariane" aria-label="Fil d'Ariane"><a href="./">Accueil</a> / <a href="souvenirs">Boutique souvenirs</a> / <span aria-current="page">Boîte à souvenirs en bois</span></nav>
 <p class="sur" style="margin:0">Fait main en France · à son nom</p>
