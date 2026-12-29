@@ -1,0 +1,26 @@
+# Prévient Bing et les moteurs compatibles IndexNow (pas Google) après chaque mise à jour des pages.
+# N'envoie que les adresses publiques du plan du site.
+name: Prévenir les moteurs de recherche
+
+on:
+  push:
+    branches: [main]
+    paths: ['*.html', 'sitemap.xml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  indexnow:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Attendre la publication du site
+        run: sleep 150
+      - name: Envoyer les adresses
+        run: |
+          CLE=d5698f97c2390acf31e52e754f28860b
+          grep -o '<loc>[^<]*' sitemap.xml | sed 's/<loc>//' | jq -R . | jq -s --arg c "$CLE" \
+            '{host:"maison-lignee.fr",key:$c,keyLocation:("https://maison-lignee.fr/"+$c+".txt"),urlList:.}' > envoi.json
+          curl -sS --fail-with-body -X POST https://api.indexnow.org/indexnow -H 'Content-Type: application/json; charset=utf-8' -d @envoi.json
